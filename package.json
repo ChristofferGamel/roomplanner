@@ -1,0 +1,16 @@
+{
+  "name": "roomplanner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interaktiv plantegning: træk møbler ind i et rum, drej dem og se om de går op.",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "build": "node tools/bundle.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

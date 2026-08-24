@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rumplanlægger</title>
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="page-head">
+      <p class="eyebrow" id="plan-meta">Indlæser…</p>
+      <h1 id="plan-title">Rumplanlægger</h1>
+      <p class="lede">Træk et møbel fra listen ind i rummet. Det snapper til vægge og til andre møbler,
+        og bliver rødt hvis det støder ind i noget eller stikker uden for. Rummets form, møbellisten og
+        forslagene er data — de kan rettes i panelet og gemmes som en JSON-fil.</p>
+    </header>
+
+    <div class="app">
+      <aside class="panel" id="panel"></aside>
+      <main class="stage">
+        <div class="plan-card">
+          <svg id="plan" role="application" aria-label="Interaktiv plantegning"></svg>
+        </div>
+        <p class="hint">
+          Træk for at flytte · håndtaget over møblet drejer (snapper, hold <kbd>Alt</kbd> for frit)
+          · <kbd>R</kbd> drejer 90° · <kbd>D</kbd> dublerer · <kbd>Backspace</kbd> sletter
+          · piletaster nudger 1 (<kbd>Shift</kbd> 10) · <kbd>Alt</kbd> under træk slår snap fra
+          · <kbd>Cmd/Ctrl+Z</kbd> fortryder.
+        </p>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

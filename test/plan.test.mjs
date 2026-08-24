@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+import { normalizePlan, createStore, itemBBox, conflicts, stats, slugify } from '../src/model.js';
+import { snapPosition } from '../src/snap.js';
+
+const DEFAULT_PLAN = JSON.parse(fs.readFileSync(new URL('../data/default-plan.json', import.meta.url), 'utf8'));
+
+function freshStore() {
+  return createStore(structuredClone(DEFAULT_PLAN), null);
+}
+
+test('standardplanen kan valideres', () => {
+  const plan = normalizePlan(structuredClone(DEFAULT_PLAN));
+  assert.equal(plan.version, 1);
+  assert.equal(plan.catalog.length, 7);
+  assert.equal(plan.presets.length, 3);
+  assert.equal(plan.room.features[0].label, 'TV');
+});
+
+test('validering afviser en plan med ukendt møbel i et forslag', () => {
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.presets[0].items[0].type = 'findes-ikke';
+  assert.throws(() => normalizePlan(broken), /findes ikke i kataloget/);
+});
+
+test('validering afviser møbler uden mål', () => {
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.catalog[0].w = 'bred';
+  assert.throws(() => normalizePlan(broken), /skal være et tal/);
+});
+
+test('validering afviser dobbelte katalog-id', () => {
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.catalog.push({ ...broken.catalog[0] });
+  assert.throws(() => normalizePlan(broken), /bruges to gange/);
+});
+
+test('nyt møbel kan tilføjes med egne mål og bruges i planen', () => {
+  const store = freshStore();
+  const id = store.addCatalogEntry({ name: 'Reol', w: 200, h: 35, shape: 'rect', color: 'p6' });
+  assert.equal(id, 'reol');
+  const entry = store.catalogById('reol');
+  assert.equal(entry.w, 200);
+  assert.equal(entry.h, 35);
+
+  const item = store.addItem('reol', 200, 400, 0);
+  const b = itemBBox(store.plan, item);
+  assert.equal(Math.round(b.w), 200);
+  assert.equal(Math.round(b.h), 35);
+});
+
+test('to møbler med samme navn får hver sit id', () => {
+  const store = freshStore();
+  assert.equal(store.addCatalogEntry({ name: 'Reol', w: 100, h: 40, shape: 'rect', color: 'p1' }), 'reol');
+  assert.equal(store.addCatalogEntry({ name: 'Reol', w: 120, h: 40, shape: 'rect', color: 'p1' }), 'reol-2');
+});
+
+test('danske tegn overlever slugify', () => {
+  assert.equal(slugify('Sofabord æøå'), 'sofabord-aeoeaa');
+  assert.equal(slugify('  '), 'moebel');
+});
+
+test('et møbel kan få mål der afviger fra katalogets', () => {
+  const store = freshStore();
+  const item = store.addItem('spisebord', 200, 400, 0, { w: 240, h: 100 });
+  const b = itemBBox(store.plan, item);
+  assert.equal(Math.round(b.w), 240);
+  assert.equal(Math.round(b.h), 100);
+  assert.equal(store.catalogById('spisebord').w, 180, 'katalogets mål må ikke ændres');
+});
+
+test('sletning af et katalogmøbel fjerner det også fra planen', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const before = store.items.length;
+  const removed = store.removeCatalogEntry('sofa');
+  assert.equal(removed, 1);
+  assert.equal(store.items.length, before - 1);
+  assert.ok(!store.plan.catalog.some((c) => c.id === 'sofa'));
+  assert.ok(!store.plan.presets.some((p) => p.items.some((i) => i.type === 'sofa')));
+});
+
+test('rummet kan skiftes ud, og møbler udenfor bliver markeret', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  assert.equal(conflicts(store.plan, store.items).size, 0);
+  store.setRoomShape({ type: 'rect', width: 300, length: 300 });
+  assert.ok(conflicts(store.plan, store.items).size > 0, 'et mindre rum skal give konflikter');
+});
+
+test('en ugyldig rumform bliver afvist inden den gemmes', () => {
+  const store = freshStore();
+  const before = structuredClone(store.plan.room.shape);
+  assert.throws(() => store.setRoomShape({ type: 'custom', points: [[0, 0]] }));
+  assert.deepEqual(store.plan.room.shape, before);
+});
+
+test('forslag kan gemmes og hentes igen', () => {
+  const store = freshStore();
+  store.loadPreset('B');
+  store.items[0].x += 40;
+  const saved = store.savePreset('Mit forsøg');
+  assert.equal(saved.id, 'mit-forsoeg');
+
+  store.loadPreset('A');
+  assert.equal(store.items.length, 3 + 2);
+  store.loadPreset('mit-forsoeg');
+  assert.equal(store.items[0].x, 120);
+});
+
+test('eksport og import bevarer den aktuelle opstilling', () => {
+  const store = freshStore();
+  store.loadPreset('C');
+  store.items[1].rot = 45;
+  const exported = JSON.parse(JSON.stringify(store.exportPlan()));
+
+  const other = freshStore();
+  other.importPlan(exported);
+  assert.equal(other.items.length, store.items.length);
+  assert.equal(other.items[1].rot, 45);
+});
+
+test('historik: fortryd fører tilstanden tilbage', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const x = store.items[0].x;
+  store.snapshot();
+  store.items[0].x = x + 100;
+  assert.equal(store.undo(), true);
+  assert.equal(store.items[0].x, x);
+  assert.equal(store.canUndo(), false);
+});
+
+test('lagring kan tåle at localStorage ikke virker', () => {
+  const broken = {
+    getItem() {
+      throw new Error('nope');
+    },
+    setItem() {
+      throw new Error('nope');
+    },
+    removeItem() {
+      throw new Error('nope');
+    },
+  };
+  const store = createStore(structuredClone(DEFAULT_PLAN), broken);
+  store.loadPreset('A');
+  assert.doesNotThrow(() => store.persist());
+  assert.equal(store.restore(), false);
+});
+
+test('lagring gemmer og genskaber både plan og opstilling', () => {
+  const memory = new Map();
+  const storage = {
+    getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+    setItem: (k, v) => memory.set(k, v),
+    removeItem: (k) => memory.delete(k),
+  };
+  const store = createStore(structuredClone(DEFAULT_PLAN), storage);
+  store.addCatalogEntry({ name: 'Klaver', w: 150, h: 60, shape: 'rect', color: 'p7' });
+  store.loadPreset('A');
+  store.addItem('klaver', 300, 500, 0);
+  store.persist();
+
+  const again = createStore(structuredClone(DEFAULT_PLAN), storage);
+  assert.equal(again.restore(), true);
+  assert.ok(again.catalogById('klaver'), 'det nye møbel skal overleve');
+  assert.equal(again.items.length, store.items.length);
+});
+
+test('snap fanger både væg og nabomøbel', () => {
+  const store = freshStore();
+  const tolerance = store.plan.settings.snapTolerance;
+
+  const wall = store.addItem('skab', 135, 28, 0); // 5,5 cm fra topvæggen
+  const snapped = snapPosition(store.plan, store.items, wall, tolerance);
+  assert.equal(snapped.y, 22.5, 'skabet skal sætte sig fladt mod væggen');
+  wall.x = snapped.x;
+  wall.y = snapped.y;
+
+  const neighbour = store.addItem('sofabord', 135, 78, 0); // 3 cm under skabets kant
+  const snapped2 = snapPosition(store.plan, store.items, neighbour, tolerance);
+  assert.equal(snapped2.y, 75, 'sofabordet skal sætte sig mod skabets kant');
+});
+
+test('snap langt fra alt rører ikke ved positionen', () => {
+  const store = freshStore();
+  const item = store.addItem('sofabord', 300.4, 400.6, 0);
+  const snapped = snapPosition(store.plan, store.items, item, store.plan.settings.snapTolerance);
+  assert.deepEqual(snapped, { x: 300.4, y: 400.6 });
+});
+
+test('stats regner areal, forbrug og konflikter', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const s = stats(store.plan, store.items);
+  assert.ok(Math.abs(s.area - 29.58) < 1e-9);
+  assert.equal(s.count, 5);
+  assert.equal(s.conflicts, 0);
+  assert.ok(s.free < s.area);
+  assert.ok(Math.abs(s.area - s.used - s.free) < 1e-9);
+});

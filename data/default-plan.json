@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "id": "stue-5.7x6.4",
+  "name": "Stue med niche",
+  "unit": "cm",
+  "source": "Håndskitse, opmålt august 2026. Rettet: nichen er 2,30 m dyb, ikke 3,30 m.",
+
+  "room": {
+    "shape": {
+      "type": "lshape",
+      "width": 570,
+      "length": 640,
+      "notchWidth": 300,
+      "notchDepth": 230,
+      "corner": "NE"
+    },
+    "features": [
+      { "id": "tv", "label": "TV", "x": 365, "y": 230, "length": 110, "orientation": "h" }
+    ]
+  },
+
+  "palette": [
+    { "id": "p1", "name": "Skifferblå", "var": "--pigment-1" },
+    { "id": "p2", "name": "Okker", "var": "--pigment-2" },
+    { "id": "p3", "name": "Salviegrøn", "var": "--pigment-3" },
+    { "id": "p4", "name": "Blomme", "var": "--pigment-4" },
+    { "id": "p5", "name": "Grafit", "var": "--pigment-5" },
+    { "id": "p6", "name": "Rust", "var": "--pigment-6" },
+    { "id": "p7", "name": "Havblå", "var": "--pigment-7" },
+    { "id": "p8", "name": "Mos", "var": "--pigment-8" }
+  ],
+
+  "catalog": [
+    { "id": "skab",       "name": "Skab",        "w": 180, "h": 45,  "shape": "rect", "color": "p4" },
+    { "id": "kreabord",   "name": "Skrivebord",  "w": 130, "h": 60,  "shape": "rect", "color": "p3" },
+    { "id": "skrivebord", "name": "Skrivebord",  "w": 160, "h": 80,  "shape": "rect", "color": "p3" },
+    { "id": "spisebord",  "name": "Spisebord",   "w": 180, "h": 90,  "shape": "rect", "color": "p2" },
+    { "id": "sofa",       "name": "Hjørnesofa",  "w": 250, "h": 220, "shape": "L", "shapeParams": { "leg": 90 }, "color": "p1", "labelAt": [-40, 65], "back": true },
+    { "id": "laenestol",  "name": "Lænestol",    "w": 85,  "h": 85,  "shape": "rect", "color": "p5" },
+    { "id": "sofabord",   "name": "Sofabord",    "w": 110, "h": 60,  "shape": "rect", "color": "p5" }
+  ],
+
+  "presets": [
+    {
+      "id": "A",
+      "name": "Spisekrog i nichen",
+      "note": "Spisebordet står på tværs i nichemundingen med skabet som buffet bag sig. Kontoret fordeler sig på venstre- og bundvæg.",
+      "items": [
+        { "type": "skab",       "x": 135,  "y": 22.5, "rot": 0 },
+        { "type": "spisebord",  "x": 135,  "y": 165,  "rot": 0 },
+        { "type": "skrivebord", "x": 40,   "y": 360,  "rot": 90 },
+        { "type": "kreabord",   "x": 165,  "y": 610,  "rot": 0 },
+        { "type": "sofa",       "x": 445,  "y": 530,  "rot": 0 }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Kontor i nichen",
+      "note": "De to skriveborde danner et L i nichens hjørne. Spisebordet rykker ned i hovedrummet med 75 cm til skabet.",
+      "items": [
+        { "type": "skrivebord", "x": 80,   "y": 40,   "rot": 0 },
+        { "type": "kreabord",   "x": 30,   "y": 145,  "rot": 90 },
+        { "type": "skab",       "x": 22.5, "y": 370,  "rot": 90 },
+        { "type": "spisebord",  "x": 210,  "y": 345,  "rot": 0 },
+        { "type": "sofa",       "x": 445,  "y": 530,  "rot": 0 }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Fri venstrevæg",
+      "note": "Nichen tager skab og det lille skrivebord. Hele venstrevæggen står tom i 4,10 m.",
+      "items": [
+        { "type": "skab",       "x": 135,  "y": 22.5, "rot": 0 },
+        { "type": "kreabord",   "x": 30,   "y": 145,  "rot": 90 },
+        { "type": "spisebord",  "x": 190,  "y": 335,  "rot": 0 },
+        { "type": "skrivebord", "x": 140,  "y": 600,  "rot": 0 },
+        { "type": "sofa",       "x": 445,  "y": 530,  "rot": 0 }
+      ]
+    }
+  ],
+
+  "settings": {
+    "grid": 50,
+    "gridMajor": 100,
+    "snapTolerance": 11,
+    "clearance": 70,
+    "rotationStep": 15,
+    "wallThickness": 12
+  }
+}
