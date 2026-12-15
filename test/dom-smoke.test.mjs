@@ -255,3 +255,55 @@ test('rummet kan ændres uden at appen går ned', async () => {
   assert.equal(saved.plan.room.shape.width, 400);
   assert.ok(svg.getAttribute('viewBox').includes('400') || countPolygons(svg) > 0);
 });
+
+test('rotationsskyderen giver ét fortryd-trin pr. bevægelse', async () => {
+  const { registry, storage } = await boot();
+  const svg = registry.get('plan');
+  const panel = registry.get('panel');
+
+  const target = walk(svg).find((n) => n.getAttribute?.('data-id'));
+  const id = target.getAttribute('data-id');
+  const evt = (x, y) => ({
+    clientX: x,
+    clientY: y,
+    pointerId: 1,
+    altKey: false,
+    target: { closest: (sel) => (sel === '[data-handle]' ? null : { getAttribute: () => id }) },
+  });
+  svg.dispatch('pointerdown', evt(135, 165));
+  svg.dispatch('pointerup', evt(135, 165));
+
+  const rotOf = () => JSON.parse(storage.get('roomplanner:plan:v1')).items.find((i) => String(i.id) === id).rot;
+  const slider = () => walk(panel).find((n) => n.getAttribute?.('id') === 'p-r');
+  const undoBtn = () => findByText(panel, 'Fortryd');
+  const isDisabled = () => undoBtn().getAttribute('disabled') !== null;
+  const original = Number(slider().value);
+  const wasDisabled = isDisabled();
+
+  const s = slider();
+  for (const v of ['15', '30', '45']) {
+    s.value = v;
+    s.dispatch('input');
+  }
+  s.dispatch('change');
+  assert.equal(rotOf(), 45);
+
+  undoBtn().dispatch('click');
+  assert.equal(rotOf(), original, 'fortryd gendanner ikke den oprindelige vinkel');
+  assert.equal(isDisabled(), wasDisabled, 'bevægelsen gav mere end ét trin');
+
+  // undo kan fjerne markeringen, så vælg møblet igen
+  if (!slider()) {
+    svg.dispatch('pointerdown', evt(135, 165));
+    svg.dispatch('pointerup', evt(135, 165));
+  }
+  const s2 = slider();
+  const before = isDisabled();
+  for (const v of ['20', String(original)]) {
+    s2.value = v;
+    s2.dispatch('input');
+  }
+  s2.dispatch('change');
+  assert.equal(rotOf(), original);
+  assert.equal(isDisabled(), before, 'uændret bevægelse tilføjede historik');
+});
