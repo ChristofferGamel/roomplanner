@@ -271,16 +271,24 @@ function paletteSetup(env) {
   assert.ok(btn, 'ingen palet-knap');
   const count = () =>
     new Set(walk(env.registry.get('plan')).map((n) => n.getAttribute?.('data-id')).filter((v) => v != null)).size;
+  const ids = () =>
+    [...new Set(walk(env.registry.get('plan')).map((n) => n.getAttribute?.('data-id')).filter((v) => v != null))].sort();
   const undo = () => {
     findByText(env.registry.get('panel'), 'Fortryd').dispatch('click');
   };
-  return { btn, count, undo };
+  return { btn, count, ids, undo };
 }
 
 test('en afbrudt palet-træk fjerner forhåndsvisningen uden fortryd-spor', async () => {
   const env = await boot();
-  const { btn, count, undo } = paletteSetup(env);
-  const before = count();
+  const { btn, count, ids, undo } = paletteSetup(env);
+  const initial = count();
+  // forudgående fortrydelig handling: en almindelig drop
+  btn.dispatch('pointerdown', { clientX: 10, clientY: 10, pointerId: 1, altKey: false });
+  env.sandbox.dispatchWindow('pointermove', { clientX: 50, clientY: 50, pointerId: 1 });
+  env.sandbox.dispatchWindow('pointerup', { pointerId: 1 });
+  assert.equal(count(), initial + 1);
+  const before = ids();
   const baseline = env.sandbox.windowListenerCount();
 
   btn.dispatch('pointerdown', { clientX: 10, clientY: 10, pointerId: 1, altKey: false });
@@ -288,11 +296,11 @@ test('en afbrudt palet-træk fjerner forhåndsvisningen uden fortryd-spor', asyn
   env.sandbox.dispatchWindow('pointermove', { clientX: 50, clientY: 50, pointerId: 1 });
   env.sandbox.dispatchWindow('pointercancel', { pointerId: 1 });
 
-  assert.equal(count(), before);
+  assert.deepEqual(ids(), before);
   assert.equal(env.sandbox.windowListenerCount(), baseline);
-  // ingen ekstra fortryd-trin: ét fortryd ændrer ikke antallet
+  // ét fortryd skal kun rulle den forudgående handling tilbage
   undo();
-  assert.equal(count(), before);
+  assert.equal(count(), initial);
 });
 
 test('en almindelig palet-drop tilføjer ét møbel med ét fortryd-trin', async () => {
