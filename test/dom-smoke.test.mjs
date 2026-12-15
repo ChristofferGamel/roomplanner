@@ -108,6 +108,7 @@ function makeEnvironment() {
     registry.set(id, node);
   }
   const store = new Map();
+  const docListeners = {};
 
   const documentStub = {
     baseURI: 'http://localhost/',
@@ -117,8 +118,12 @@ function makeEnvironment() {
     createElement: (tag) => makeNode(tag),
     createElementNS: (_ns, tag) => makeNode(tag),
     createTextNode: (t) => ({ ...makeNode('#text'), textContent: t, children: [] }),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      (docListeners[type] = docListeners[type] || []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn);
+    },
     querySelectorAll: () => [],
   };
 
@@ -154,7 +159,7 @@ function makeEnvironment() {
   sandbox.window.removeEventListener = () => {};
   sandbox.window.print = () => {};
 
-  return { sandbox, registry, storage: store };
+  return { sandbox, registry, storage: store, docListeners };
 }
 
 async function boot() {
@@ -254,4 +259,88 @@ test('rummet kan ændres uden at appen går ned', async () => {
   const saved = JSON.parse(storage.get('roomplanner:plan:v1'));
   assert.equal(saved.plan.room.shape.width, 400);
   assert.ok(svg.getAttribute('viewBox').includes('400') || countPolygons(svg) > 0);
+});
+
+async function bootWithSelection() {
+  const env = await boot();
+  const svg = env.registry.get('plan');
+  const target = walk(svg).find((n) => n.getAttribute?.('data-id'));
+  const id = target.getAttribute('data-id');
+  const evt = {
+    clientX: 135,
+    clientY: 165,
+    pointerId: 1,
+    altKey: false,
+    target: { closest: (sel) => (sel === '[data-handle]' ? null : { getAttribute: () => id }) },
+  };
+  const select = () => {
+    svg.dispatch('pointerdown', evt);
+    svg.dispatch('pointerup', evt);
+  };
+  select();
+  const count = () => walk(svg).filter((n) => n.getAttribute?.('data-id')).length;
+  const saved = () => JSON.parse(env.storage.get('roomplanner:plan:v1')).items;
+  const key = (k, mods = {}, tag = 'BODY') => {
+    const e = { key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: { tagName: tag }, prevented: false, ...mods };
+    e.preventDefault = () => { e.prevented = true; };
+    for (const fn of env.docListeners.keydown || []) fn(e);
+    return e;
+  };
+  return { ...env, id, select, count, saved, key };
+}
+
+test('Ctrl/Cmd+D og Ctrl+Shift+Z overlades til browseren', async () => {
+  const { count, key } = await bootWithSelection();
+  const n = count();
+  for (const mods of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+    const e = key('d', mods);
+    assert.equal(count(), n);
+    assert.equal(e.prevented, false);
+  }
+  key('d');
+  assert.equal(count(), n + 1);
+  const z = key('z', { ctrlKey: true, shiftKey: true });
+  assert.equal(z.prevented, false);
+  assert.equal(count(), n + 1, 'Ctrl+Shift+Z må ikke fortryde');
+  const ctrlR = key('r', { ctrlKey: true });
+  assert.equal(ctrlR.prevented, false);
+  const ctrlDel = key('Delete', { metaKey: true });
+  assert.equal(ctrlDel.prevented, false);
+  assert.equal(count(), n + 1);
+});
+
+test('Ctrl+Z fortryder og de almindelige genveje virker stadig', async () => {
+  const { id, select, count, saved, key } = await bootWithSelection();
+  const n = count();
+  key('d');
+  assert.equal(count(), n + 1);
+  const z = key('z', { ctrlKey: true });
+  assert.equal(z.prevented, true);
+  assert.equal(count(), n);
+  select();
+
+  const find = () => saved().find((i) => String(i.id) === id);
+  const rot0 = find().rot || 0;
+  assert.equal(key('r').prevented, true);
+  assert.equal(find().rot, (rot0 + 90) % 360);
+
+  const x0 = find().x;
+  key('ArrowRight');
+  assert.equal(find().x, x0 + 1);
+  key('ArrowRight', { shiftKey: true });
+  assert.equal(find().x, x0 + 11);
+
+  key('Delete');
+  assert.equal(count(), n - 1);
+});
+
+test('tastetryk fra inputfelter ignoreres', async () => {
+  const { count, key } = await bootWithSelection();
+  const n = count();
+  for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) {
+    const e = key('d', {}, tag);
+    assert.equal(e.prevented, false);
+  }
+  key('Delete', {}, 'INPUT');
+  assert.equal(count(), n);
 });
