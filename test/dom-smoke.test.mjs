@@ -534,3 +534,23 @@ test('valgt møbels mål viser overstyring, nulstilles og isolerer andre', async
   assert.equal('h' in mine(), false);
   assert.deepEqual(items().filter((i) => String(i.id) !== id).map((i) => JSON.stringify(i)), others);
 });
+
+test('katalogformularen afviser uanvendelige mål uden fortryd-spor', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const toast = registry.get('toast');
+  const undoBtn = () => findByText(panel, 'Fortryd');
+  const isDisabled = () => undoBtn().getAttribute('disabled') !== null;
+  findByText(panel, '+ Nyt møbel').dispatch('click');
+  const wasDisabled = isDisabled();
+  const before = storage.get('roomplanner:plan:v1');
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  byId('cat-name').value = 'Test';
+  byId('cat-w').value = '1e999';
+  byId('cat-h').value = '50';
+  findByText(panel, 'Tilføj').dispatch('click');
+
+  assert.ok(String(toast.textContent).length > 0, 'ingen toast');
+  assert.equal(isDisabled(), wasDisabled, 'fortryd-trin blev oprettet');
+  assert.equal(storage.get('roomplanner:plan:v1'), before, 'kataloget blev ændret');
+});

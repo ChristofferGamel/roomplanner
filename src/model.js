@@ -27,6 +27,12 @@ function num(v, name) {
   return n;
 }
 
+function posNum(v, name) {
+  const n = num(v, name);
+  if (n <= 0) fail(`${name} skal være større end 0`);
+  return n;
+}
+
 export function normalizePlan(raw) {
   if (!raw || typeof raw !== 'object') fail('planen er ikke et objekt');
   if (raw.version != null && Number(raw.version) > PLAN_VERSION) {
@@ -52,8 +58,8 @@ export function normalizePlan(raw) {
     return {
       id: String(c.id),
       name: String(c.name ?? c.id),
-      w: num(c.w, `bredde på "${c.id}"`),
-      h: num(c.h, `dybde på "${c.id}"`),
+      w: posNum(c.w, `bredde på "${c.id}"`),
+      h: posNum(c.h, `dybde på "${c.id}"`),
       shape: String(c.shape),
       shapeParams: { ...(c.shapeParams || {}) },
       color: palette.some((p) => p.id === c.color) ? c.color : palette[0].id,
