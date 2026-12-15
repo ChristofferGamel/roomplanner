@@ -715,7 +715,16 @@ test('Hent PNG udelader markering, mål, frizone og net', async () => {
   assert.ok(!m.includes('data-handle'), 'drejehåndtag med');
   assert.ok(!m.includes('stroke-dasharray'), 'stiplede mål/frizone med');
   assert.ok(!m.includes('#abcdef'), 'net med');
-  assert.ok(m.includes(' mm') || /\d+(\.\d)? \w+/.test(m), 'rummets mål mangler');
+  const items = JSON.parse(m);
+  const dimText = (s) => items.find((i) => /^text:/i.test(i) && i.endsWith(s));
+  const w = dimText('570 cm');
+  const h = dimText('640 cm');
+  assert.ok(w, 'rummets bredde mangler');
+  assert.ok(h, 'rummets højde mangler');
+  const fs = (i) => Number(/"font-size":"?([\d.]+)/.exec(i)[1]);
+  const labelFs = fs(w);
+  assert.equal(fs(h), labelFs);
+  assert.equal(labelFs, 15, 'skriftstørrelse = 15*u (u = 1 for 640 cm)');
   const labels = walk(env.registry.get('plan')).filter((n) => /^text$/i.test(n.tagName)).map((n) => n.textContent);
   assert.ok(labels.length > 0);
   assert.ok(m.includes(labels[0]), 'møbeltekst mangler');
