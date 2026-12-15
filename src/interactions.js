@@ -109,10 +109,22 @@ export function attachInteractions(svg, store, redraw) {
       place(item, ev.altKey);
       redraw({ light: true });
     };
-    const up = () => {
+    const cleanup = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
       drag = null;
+    };
+    const cancel = () => {
+      cleanup();
+      store.removeItem(item.id);
+      store.dropSnapshot();
+      if (store.selection === item.id) store.select(null);
+      store.persist();
+      redraw();
+    };
+    const up = () => {
+      cleanup();
       if (!polygonInside(itemPolygon(store.plan, item), roomOutline(store.plan.room.shape))) {
         const center = roomCenter(store.plan);
         item.x = center.x;
@@ -124,6 +136,7 @@ export function attachInteractions(svg, store, redraw) {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
   }
 
   function addAtCenter(type) {
