@@ -4,7 +4,7 @@
 import { shapeList, getShape, shapeOutline } from './shapes.js';
 import { roomKindList, ROOM_KINDS, roomOutline } from './room.js';
 import { stats, itemDef, slugify } from './model.js';
-import { pointsAttr, NS } from './render.js';
+import { pointsAttr, NS, exportPlanSvg } from './render.js';
 import { bbox } from './geometry.js';
 
 function h(tag, attrs = {}, children = []) {
@@ -20,6 +20,36 @@ function h(tag, attrs = {}, children = []) {
     if (c) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
   }
   return node;
+}
+
+// Tegner planen uden hjælpelinjer til et PNG og henter den. Rører ikke planens tilstand.
+async function downloadPng(store) {
+  const rootStyle = window.getComputedStyle(document.documentElement);
+  const { markup, width, height } = exportPlanSvg(store, (name) => rootStyle.getPropertyValue('--' + name).trim());
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+  const img = new Image();
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error('billedet kunne ikke indlæses'));
+    img.src = url;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('PNG kunne ikke oprettes');
+  const href = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = (slugify(store.plan.name || '') || 'plantegning') + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
 }
 
 function group(title, body, { open = true, collapsible = false } = {}) {
@@ -484,6 +514,14 @@ export function buildPanel(root, store, actions) {
         },
       }),
       h('button', { class: 'btn', type: 'button', text: 'Print / PDF', onclick: () => window.print() }),
+      h('button', {
+        class: 'btn',
+        type: 'button',
+        text: 'Hent PNG',
+        onclick: () => {
+          downloadPng(store).catch(() => actions.toast('Kunne ikke hente PNG — prøv igen'));
+        },
+      }),
     ]);
     return [box, buttons];
   }

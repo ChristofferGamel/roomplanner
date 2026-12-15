@@ -636,3 +636,63 @@ test('katalogformularen afviser tom bredde', async () => {
   assert.ok(String(registry.get('toast').textContent).length > 0);
   assert.equal(storage.get('roomplanner:plan:v1'), before);
 });
+
+/* ------------------------------------------------------------ PNG-eksport */
+
+function installExportStubs(env, { failImage = false } = {}) {
+  const sb = env.sandbox;
+  const log = { downloads: [], canvas: null, markup: null };
+  sb.XMLSerializer = class {
+    serializeToString(n) {
+      return JSON.stringify(walk(n).map((c) => c.tagName + ':' + JSON.stringify(c.attrs) + c.textContent));
+    }
+  };
+  sb.window.getComputedStyle = () => ({ getPropertyValue: (n) => (n === 'paper' ? '#f3f5f1' : '#123456') });
+  sb.Image = class {
+    set src(v) {
+      log.markup = decodeURIComponent(v.split(',')[1]);
+      setTimeout(() => (failImage ? this.onerror() : this.onload()), 0);
+    }
+  };
+  const origCreate = sb.document.createElement;
+  sb.document.createElement = (tag) => {
+    const n = origCreate(tag);
+    if (tag === 'canvas') {
+      log.canvas = n;
+      n.getContext = () => ({ drawImage() {} });
+      n.toBlob = (cb) => cb({ size: 1 });
+    }
+    if (tag === 'a') n.click = () => log.downloads.push({ href: n.attrs.href, download: n.download });
+    return n;
+  };
+  sb.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
+  return log;
+}
+
+test('Hent PNG-knappen hentér et PNG uden at røre planen', async () => {
+  const env = await boot();
+  const panel = env.registry.get('panel');
+  const btn = findByText(panel, 'Hent PNG');
+  assert.ok(btn, 'knappen mangler');
+  assert.equal(btn.tagName, 'BUTTON');
+  assert.equal(btn.getAttribute('type'), 'button');
+  const log = installExportStubs(env);
+  btn.dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(log.downloads.length, 1);
+  assert.match(log.downloads[0].download, /\.png$/);
+  assert.ok(Math.max(log.canvas.width, log.canvas.height) >= 1600);
+  assert.ok(!log.markup.includes('var(--'), 'CSS-variabler er ikke omsat');
+  assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true, 'fortryd-trin tilføjet');
+});
+
+test('Hent PNG viser en dansk fejl og efterlader planen uændret', async () => {
+  const env = await boot();
+  const btn = findByText(env.registry.get('panel'), 'Hent PNG');
+  const log = installExportStubs(env, { failImage: true });
+  btn.dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(log.downloads.length, 0);
+  assert.match(env.registry.get('toast').textContent, /Kunne ikke hente PNG/);
+  assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true);
+});
