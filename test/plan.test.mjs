@@ -337,3 +337,51 @@ test('addCatalogEntry og updateCatalogEntry afviser ugyldige mål og lader plane
     }
   }
 });
+
+test('indstillinger: manglende falder tilbage til standard, gyldige bevares', () => {
+  const base = structuredClone(DEFAULT_PLAN);
+  delete base.settings;
+  assert.equal(normalizePlan(base).settings.grid, 50);
+  assert.doesNotThrow(() => normalizePlan(structuredClone(DEFAULT_PLAN)));
+  base.settings = { grid: 25, clearance: 0 };
+  const s = normalizePlan(base).settings;
+  assert.equal(s.grid, 25);
+  assert.equal(s.clearance, 0);
+  assert.equal(s.gridMajor, 100);
+  base.settings = null;
+  assert.equal(normalizePlan(base).settings.wallThickness, 12);
+});
+
+test('indstillinger: ugyldige værdier afvises med feltnavn', () => {
+  const pos = ['grid', 'gridMajor', 'wallThickness'];
+  const nonneg = ['snapTolerance', 'rotationStep', 'clearance'];
+  const bad = (k, v) => {
+    const p = structuredClone(DEFAULT_PLAN);
+    p.settings = { ...(p.settings || {}), [k]: v };
+    assert.throws(() => normalizePlan(p), new RegExp(`Ugyldig plan: .*${k}`), `${k}=${String(v)}`);
+  };
+  for (const k of [...pos, ...nonneg]) {
+    for (const v of [NaN, Infinity, '50', null, -50]) bad(k, v);
+  }
+  for (const k of pos) bad(k, 0);
+  for (const k of nonneg) {
+    const p = structuredClone(DEFAULT_PLAN);
+    p.settings = { ...(p.settings || {}), [k]: 0 };
+    assert.equal(normalizePlan(p).settings[k], 0);
+  }
+  const p = structuredClone(DEFAULT_PLAN);
+  p.settings = 5;
+  assert.throws(() => normalizePlan(p), /Ugyldig plan/);
+});
+
+test('import med ugyldig grid afvises og efterlader planen uændret', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const plan = store.plan;
+  const n = store.items.length;
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.settings = { ...(broken.settings || {}), grid: -50 };
+  assert.throws(() => store.importPlan(broken), /Ugyldig plan: .*grid/);
+  assert.equal(store.plan, plan);
+  assert.equal(store.items.length, n);
+});
