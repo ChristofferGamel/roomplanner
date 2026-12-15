@@ -291,3 +291,14 @@ test('import af plan med ugyldigt rum afvises og bevarer planen', () => {
   assert.equal(store.plan, plan);
   assert.equal(store.items.length, n);
 });
+
+test('setRoomShape afviser ugyldig niche og efterlader planen uændret', () => {
+  const store = freshStore();
+  const plan = structuredClone(store.plan);
+  const undo = store.canUndo();
+  const shape = { ...store.plan.room.shape, type: 'lshape', notchWidth: 0, notchDepth: 230, corner: 'NE' };
+  assert.throws(() => store.setRoomShape(shape), /Niche bredde skal være et tal større end 0/);
+  assert.throws(() => store.setRoomShape({ ...shape, notchWidth: 300, notchDepth: NaN }), /Niche dybde/);
+  assert.deepEqual(store.plan, plan);
+  assert.equal(store.canUndo(), undo);
+});

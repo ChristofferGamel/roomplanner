@@ -155,3 +155,19 @@ test('roomOutline bevarer gyldige former', () => {
   );
   assert.equal(roomOutline({ type: 'custom', points: [[-10, -10], [0, 5], [10, -10]] }).length, 3);
 });
+
+test('roomOutline afviser ugyldige nichemål på L-rum med dansk besked', () => {
+  const base = { type: 'lshape', width: 570, length: 640, notchWidth: 300, notchDepth: 230, corner: 'NE' };
+  for (const bad of [undefined, NaN, Infinity, '300', 0, -1]) {
+    assert.throws(() => roomOutline({ ...base, notchWidth: bad }), /Niche bredde skal være et tal større end 0/);
+    assert.throws(() => roomOutline({ ...base, notchDepth: bad }), /Niche dybde skal være et tal større end 0/);
+  }
+});
+
+test('roomOutline L-rum: standardplan og alle hjørner er uændrede', () => {
+  const base = { type: 'lshape', width: 570, length: 640, notchWidth: 300, notchDepth: 230 };
+  assert.deepEqual(roomOutline({ ...base, corner: 'NE' }), [[0, 0], [270, 0], [270, 230], [570, 230], [570, 640], [0, 640]]);
+  assert.deepEqual(roomOutline({ ...base, corner: 'NW' }), [[300, 0], [570, 0], [570, 640], [0, 640], [0, 230], [300, 230]]);
+  assert.deepEqual(roomOutline({ ...base, corner: 'SE' }), [[0, 0], [570, 0], [570, 410], [270, 410], [270, 640], [0, 640]]);
+  assert.deepEqual(roomOutline({ ...base, corner: 'SW' }), [[0, 0], [570, 0], [570, 640], [300, 640], [300, 410], [0, 410]]);
+});
