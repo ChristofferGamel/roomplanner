@@ -180,9 +180,24 @@ export function createStore(plan, storage) {
         const raw = storage.getItem(STORAGE_KEY);
         if (!raw) return false;
         const s = JSON.parse(raw);
-        state.plan = normalizePlan(s.plan);
-        state.items = (s.items || []).map((it) => ({ ...normalizeItem(it, state.plan.catalog), id: it.id }));
-        state.nextId = Number(s.nextId) || state.items.length + 1;
+        const plan = normalizePlan(s.plan);
+        const rawItems = s.items == null ? [] : s.items;
+        if (!Array.isArray(rawItems)) throw new Error('items skal være en liste');
+        const seen = new Set();
+        let maxId = 0;
+        const items = rawItems.map((it) => {
+          const id = it && it.id;
+          if (typeof id !== 'number' || !Number.isFinite(id)) throw new Error('ugyldigt id');
+          if (seen.has(id)) throw new Error('id bruges to gange');
+          seen.add(id);
+          if (id > maxId) maxId = id;
+          return { ...normalizeItem(it, plan.catalog), id };
+        });
+        const saved = Number(s.nextId);
+        const nextId = Math.max(1, Number.isFinite(saved) ? Math.floor(saved) : 1, Math.floor(maxId) + 1);
+        state.plan = plan;
+        state.items = items;
+        state.nextId = nextId;
         return true;
       } catch {
         return false;
