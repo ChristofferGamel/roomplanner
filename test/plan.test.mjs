@@ -411,7 +411,7 @@ test('bredde 0 er en streg: normalisering, kollision og rundtur', () => {
   const base = JSON.parse(JSON.stringify(store.plan));
   const withW = (w) => ({ ...base, catalog: [...base.catalog, { id: 'streg', name: 'Streg', w, h: 100, shape: 'rect', color: base.palette[0].id }] });
   assert.equal(normalizePlan(withW(0)).catalog.at(-1).w, 0);
-  for (const bad of [-1, NaN, 'abc']) assert.throws(() => normalizePlan(withW(bad)));
+  for (const bad of [-1, NaN, 'abc', null, '', undefined]) assert.throws(() => normalizePlan(withW(bad)));
   assert.throws(() => normalizePlan({ ...withW(0), catalog: withW(0).catalog.map((c) => (c.id === 'streg' ? { ...c, h: 0 } : c)) }));
 
   const id = store.addCatalogEntry({ name: 'Streg2', w: 0, h: 100, shape: 'rect', color: base.palette[0].id });
@@ -422,4 +422,18 @@ test('bredde 0 er en streg: normalisering, kollision og rundtur', () => {
   assert.ok(Number.isFinite(stats(store.plan, [a]).used));
   const again = normalizePlan(JSON.parse(JSON.stringify(store.plan)));
   assert.equal(again.catalog.find((c) => c.id === id).w, 0);
+});
+
+test('streg overlapper normalt møbel uden konflikt (begge rækkefølger)', () => {
+  const store = freshStore();
+  const lineId = store.addCatalogEntry({ name: 'Streg3', w: 0, h: 200, shape: 'rect', color: store.plan.palette[0].id });
+  const normalId = store.plan.catalog.find((c) => c.w > 0).id;
+  const n = store.addItem(normalId, 200, 200, 0);
+  const l = store.addItem(lineId, 200, 200, 0);
+  const alone = conflicts(store.plan, [n]);
+  for (const order of [[n, l], [l, n]]) {
+    const c = conflicts(store.plan, order);
+    assert.ok(!c.has(l.id ?? l), 'streg er aldrig i konflikt');
+    assert.equal(c.size, alone.size, 'streg ændrer ikke konflikterne');
+  }
 });

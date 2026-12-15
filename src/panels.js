@@ -196,7 +196,7 @@ export function buildPanel(root, store, actions) {
         color: colorIn.value,
         back: backIn.checked,
       };
-      if (!(Number.isFinite(payload.w) && payload.w >= 0) || !(Number.isFinite(payload.h) && payload.h > 0)) {
+      if (wIn.value.trim() === '' || !(Number.isFinite(payload.w) && payload.w >= 0) || !(Number.isFinite(payload.h) && payload.h > 0)) {
         actions.toast('Bredde skal være 0 eller mere, og dybde skal være større end 0');
         return;
       }

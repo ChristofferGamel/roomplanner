@@ -39,7 +39,7 @@ function posNum(v, name) {
 }
 
 function nonNegNum(v, name) {
-  const n = num(v, name);
+  const n = reqNum(v, name);
   if (n < 0) fail(`${name} må ikke være negativ`);
   return n;
 }

@@ -621,3 +621,18 @@ test('katalogformularen afviser negativ bredde', async () => {
   assert.ok(String(registry.get('toast').textContent).length > 0);
   assert.equal(storage.get('roomplanner:plan:v1'), before);
 });
+
+test('katalogformularen afviser tom bredde', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  findByText(panel, '+ Nyt møbel').dispatch('click');
+  const before = storage.get('roomplanner:plan:v1');
+  byId('cat-name').value = 'Tom';
+  byId('cat-shape').value = 'rect';
+  byId('cat-w').value = '';
+  byId('cat-h').value = '50';
+  findByText(panel, 'Tilføj').dispatch('click');
+  assert.ok(String(registry.get('toast').textContent).length > 0);
+  assert.equal(storage.get('roomplanner:plan:v1'), before);
+});
