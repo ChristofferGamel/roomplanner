@@ -27,6 +27,11 @@ function num(v, name) {
   return n;
 }
 
+function reqNum(v, name) {
+  if (v === '' || v === null || v === undefined) fail(`${name} mangler`);
+  return num(v, name);
+}
+
 function posNum(v, name) {
   const n = num(v, name);
   if (n <= 0) fail(`${name} skal være større end 0`);
@@ -114,9 +119,9 @@ export function normalizePlan(raw) {
       features: (raw.room?.features || []).map((f, i) => ({
         id: String(f.id ?? `feature-${i + 1}`),
         label: String(f.label ?? ''),
-        x: num(f.x, 'feature.x'),
-        y: num(f.y, 'feature.y'),
-        length: num(f.length ?? 100, 'feature.length'),
+        x: reqNum(f.x, `x på markering "${f.id ?? i + 1}"`),
+        y: reqNum(f.y, `y på markering "${f.id ?? i + 1}"`),
+        length: posNum(f.length ?? 100, `længde på markering "${f.id ?? i + 1}"`),
         orientation: f.orientation === 'v' ? 'v' : 'h',
       })),
     },

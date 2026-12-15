@@ -554,3 +554,30 @@ test('katalogformularen afviser uanvendelige mål uden fortryd-spor', async () =
   assert.equal(isDisabled(), wasDisabled, 'fortryd-trin blev oprettet');
   assert.equal(storage.get('roomplanner:plan:v1'), before, 'kataloget blev ændret');
 });
+
+test('markeringens længde afvises uden fortryd-spor, gyldige rettelser fortrydes i ét trin', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const toast = registry.get('toast');
+  const undoBtn = () => findByText(panel, 'Fortryd');
+  const isDisabled = () => undoBtn().getAttribute('disabled') !== null;
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  const stored = () => JSON.parse(storage.get('roomplanner:plan:v1'));
+  const origLen = '110';
+  const wasDisabled = isDisabled();
+  const before = storage.get('roomplanner:plan:v1');
+  for (const bad of ['', '0', '-5']) {
+    byId('feat-len-0').value = bad;
+    byId('feat-len-0').dispatch('change');
+    assert.ok(String(toast.textContent).length > 0, 'ingen toast');
+    assert.equal(String(byId('feat-len-0').value), origLen, 'feltet blev ikke nulstillet');
+    assert.equal(isDisabled(), wasDisabled, 'fortryd-trin blev oprettet');
+    assert.equal(storage.get('roomplanner:plan:v1'), before);
+  }
+  byId('feat-len-0').value = '123';
+  byId('feat-len-0').dispatch('change');
+  assert.equal(stored().plan.room.features[0].length, 123);
+  assert.equal(isDisabled(), false);
+  undoBtn().dispatch('click');
+  assert.equal(stored().plan.room.features[0].length, Number(origLen));
+});

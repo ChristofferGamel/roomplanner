@@ -385,3 +385,22 @@ test('import med ugyldig grid afvises og efterlader planen uændret', () => {
   assert.equal(store.plan, plan);
   assert.equal(store.items.length, n);
 });
+
+test('markeringer med ugyldig længde eller tom x/y afvises', () => {
+  const bad = (mut) => {
+    const p = structuredClone(DEFAULT_PLAN);
+    mut(p.room.features[0]);
+    return p;
+  };
+  for (const len of [0, -5, '', 'abc']) {
+    assert.throws(() => normalizePlan(bad((f) => (f.length = len))), /Ugyldig plan: .*længde/);
+  }
+  for (const key of ['x', 'y']) {
+    for (const v of ['', null]) {
+      assert.throws(() => normalizePlan(bad((f) => (f[key] = v))), /Ugyldig plan/);
+    }
+    assert.throws(() => normalizePlan(bad((f) => delete f[key])), /Ugyldig plan/);
+  }
+  const noLen = normalizePlan(bad((f) => delete f.length));
+  assert.equal(noLen.room.features[0].length, 100);
+});
