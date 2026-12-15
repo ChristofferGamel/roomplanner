@@ -563,7 +563,7 @@ test('markeringens længde afvises uden fortryd-spor, gyldige rettelser fortryde
   const isDisabled = () => undoBtn().getAttribute('disabled') !== null;
   const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
   const stored = () => JSON.parse(storage.get('roomplanner:plan:v1'));
-  const origLen = String(byId('feat-len-0').value);
+  const origLen = String(stored().plan.room.features[0].length);
   const wasDisabled = isDisabled();
   const before = storage.get('roomplanner:plan:v1');
   for (const bad of ['', '0', '-5']) {
