@@ -13,7 +13,7 @@ og gemmes som en fil.
 
 ```bash
 npm run dev     # http://localhost:5173
-npm test        # 86 tests, ingen afhængigheder
+npm test        # 90 tests, ingen afhængigheder
 npm run build   # samler alt til dist/plan.html
 ```
 
@@ -64,6 +64,12 @@ Formerne ligger i `src/shapes.js`:
 En ny form tilføjes ét sted — i `SHAPES` — og dukker automatisk op som
 valgmulighed i møbeleditoren. Den skal levere `outline()` (det man ser) og
 `parts()` (en eller flere **konvekse** polygoner til kollisionstjek).
+
+**Streger:** et møbel med bredde `0` er en streg langs dybdeaksen (fx en
+skillevæg eller en skinne). Den tegnes som en linje, følger placering og
+drejning, og giver aldrig rød kollisions- eller uden-for-rummet-advarsel.
+Dybden skal stadig være større end 0, og bredden kan ikke overstyres på det
+enkelte møbel.
 
 ## Rummet
 

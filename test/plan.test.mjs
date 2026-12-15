@@ -305,7 +305,7 @@ test('setRoomShape afviser ugyldig niche og efterlader planen uændret', () => {
 
 test('katalogmål skal være større end 0 (normalizePlan)', () => {
   for (const field of ['w', 'h']) {
-    for (const bad of [0, -1, NaN, Infinity, undefined]) {
+    for (const bad of field === 'w' ? [-1, NaN, Infinity, undefined] : [0, -1, NaN, Infinity, undefined]) {
       const broken = structuredClone(DEFAULT_PLAN);
       broken.catalog[0][field] = bad;
       if (bad === undefined) delete broken.catalog[0][field];
@@ -317,8 +317,8 @@ test('katalogmål skal være større end 0 (normalizePlan)', () => {
     }
   }
   assert.throws(
-    () => normalizePlan({ ...structuredClone(DEFAULT_PLAN), catalog: [{ ...DEFAULT_PLAN.catalog[0], id: 'sofa', w: 0 }, ...DEFAULT_PLAN.catalog.slice(1)] }),
-    /Ugyldig plan: bredde på "sofa" skal være større end 0/,
+    () => normalizePlan({ ...structuredClone(DEFAULT_PLAN), catalog: [{ ...DEFAULT_PLAN.catalog[0], id: 'sofa', h: 0 }, ...DEFAULT_PLAN.catalog.slice(1)] }),
+    /Ugyldig plan: dybde på "sofa" skal være større end 0/,
   );
 });
 
@@ -328,6 +328,7 @@ test('addCatalogEntry og updateCatalogEntry afviser ugyldige mål og lader plane
   const id = store.plan.catalog[0].id;
   for (const bad of [0, -1, NaN, Infinity]) {
     for (const field of ['w', 'h']) {
+      if (field === 'w' && bad === 0) continue;
       const entry = { name: 'Test', w: 100, h: 60, shape: 'rect', shapeParams: {}, color: store.plan.palette[0].id, back: false };
       entry[field] = bad;
       assert.throws(() => store.addCatalogEntry(entry), /Ugyldig plan/);
@@ -403,4 +404,36 @@ test('markeringer med ugyldig længde eller tom x/y afvises', () => {
   }
   const noLen = normalizePlan(bad((f) => delete f.length));
   assert.equal(noLen.room.features[0].length, 100);
+});
+
+test('bredde 0 er en streg: normalisering, kollision og rundtur', () => {
+  const store = freshStore();
+  const base = JSON.parse(JSON.stringify(store.plan));
+  const withW = (w) => ({ ...base, catalog: [...base.catalog, { id: 'streg', name: 'Streg', w, h: 100, shape: 'rect', color: base.palette[0].id }] });
+  assert.equal(normalizePlan(withW(0)).catalog.at(-1).w, 0);
+  for (const bad of [-1, NaN, 'abc', null, '', undefined]) assert.throws(() => normalizePlan(withW(bad)));
+  assert.throws(() => normalizePlan({ ...withW(0), catalog: withW(0).catalog.map((c) => (c.id === 'streg' ? { ...c, h: 0 } : c)) }));
+
+  const id = store.addCatalogEntry({ name: 'Streg2', w: 0, h: 100, shape: 'rect', color: base.palette[0].id });
+  const a = store.addItem(id, 1e6, 1e6, 30); // langt uden for rummet
+  const bb = itemBBox(store.plan, a);
+  assert.ok(Number.isFinite(bb.w) && Number.isFinite(bb.h));
+  assert.equal(conflicts(store.plan, [a]).size, 0);
+  assert.ok(Number.isFinite(stats(store.plan, [a]).used));
+  const again = normalizePlan(JSON.parse(JSON.stringify(store.plan)));
+  assert.equal(again.catalog.find((c) => c.id === id).w, 0);
+});
+
+test('streg overlapper normalt møbel uden konflikt (begge rækkefølger)', () => {
+  const store = freshStore();
+  const lineId = store.addCatalogEntry({ name: 'Streg3', w: 0, h: 200, shape: 'rect', color: store.plan.palette[0].id });
+  const normalId = store.plan.catalog.find((c) => c.w > 0).id;
+  const n = store.addItem(normalId, 200, 200, 0);
+  const l = store.addItem(lineId, 200, 200, 0);
+  const alone = conflicts(store.plan, [n]);
+  for (const order of [[n, l], [l, n]]) {
+    const c = conflicts(store.plan, order);
+    assert.ok(!c.has(l.id ?? l), 'streg er aldrig i konflikt');
+    assert.equal(c.size, alone.size, 'streg ændrer ikke konflikterne');
+  }
 });

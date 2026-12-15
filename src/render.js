@@ -5,6 +5,7 @@
 import { bbox, rotatePoint, readableAngle, rayToBoundary } from './geometry.js';
 import { roomOutline } from './room.js';
 import { itemDef, itemPolygon, itemBacks, conflicts } from './model.js';
+import { isLine } from './shapes.js';
 
 export const NS = 'http://www.w3.org/2000/svg';
 
@@ -115,6 +116,30 @@ export function renderPlan(svg, store, { light = false } = {}) {
     const isBad = bad.has(item.id);
     const isSel = selection === item.id;
     const g = el('g', { 'data-id': item.id, style: 'cursor:grab' }, layer);
+
+    if (isLine(def)) {
+      const a = rotatePoint([0, -def.h / 2], item.rot, item.x, item.y);
+      const b = rotatePoint([0, def.h / 2], item.rot, item.x, item.y);
+      // Bred, usynlig streg gør den let at ramme med musen
+      el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: 'transparent', 'stroke-width': 16 * u }, g);
+      el(
+        'line',
+        {
+          'data-line': '1',
+          x1: a[0],
+          y1: a[1],
+          x2: b[0],
+          y2: b[1],
+          stroke: color,
+          'stroke-width': (isSel ? 4.5 : 3) * u,
+          'stroke-linecap': 'round',
+        },
+        g
+      );
+      drawLabel(g, plan, item, def, u);
+      if (isSel) drawSelection(overlay, svg, store, item, def, vp);
+      continue;
+    }
 
     el(
       'polygon',

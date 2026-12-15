@@ -101,13 +101,13 @@ function findByText(root, text) {
   return walk(root).find((n) => n.textContent === text);
 }
 
-function makeEnvironment() {
+function makeEnvironment(seed) {
   const registry = new Map();
   for (const id of ['plan', 'panel', 'toast', 'plan-title', 'plan-meta']) {
     const node = makeNode(id === 'plan' ? 'svg' : 'div');
     registry.set(id, node);
   }
-  const store = new Map();
+  const store = new Map(seed ? [seed] : []);
   const docListeners = {};
 
   const documentStub = {
@@ -171,10 +171,10 @@ function makeEnvironment() {
   return { sandbox, registry, storage: store, docListeners };
 }
 
-async function boot() {
+async function boot(seed) {
   const html = buildArtifact();
   const code = html.slice(html.indexOf('<script type="module">') + '<script type="module">'.length, html.lastIndexOf('</script>'));
-  const env = makeEnvironment();
+  const env = makeEnvironment(seed);
   vm.createContext(env.sandbox);
   vm.runInContext(code, env.sandbox, { filename: 'plan-bundle.js' });
   // boot() er async — lad mikrotaskerne løbe færdig
@@ -580,4 +580,59 @@ test('markeringens længde afvises uden fortryd-spor, gyldige rettelser fortryde
   assert.equal(isDisabled(), false);
   undoBtn().dispatch('click');
   assert.equal(stored().plan.room.features[0].length, Number(origLen));
+});
+
+test('katalogformularen tager imod bredde 0 og tegner en streg', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  findByText(panel, '+ Nyt møbel').dispatch('click');
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  assert.equal(byId('cat-w').getAttribute('min'), '0');
+  byId('cat-name').value = 'Skillevæg';
+  byId('cat-shape').value = 'rect';
+  byId('cat-w').value = '0';
+  byId('cat-h').value = '120';
+  findByText(panel, 'Tilføj').dispatch('click');
+  const stored = JSON.parse(storage.get('roomplanner:plan:v1'));
+  const entry = stored.plan.catalog.find((c) => c.name === 'Skillevæg');
+  assert.ok(entry && entry.w === 0);
+
+  // genstart med en streg lagt i rummet: den tegnes som linje, ikke som polygon
+  const seeded = JSON.parse(storage.get('roomplanner:plan:v1'));
+  seeded.items = [{ id: 1, type: entry.id, x: 200, y: 200, rot: 30 }];
+  const env2 = await boot(['roomplanner:plan:v1', JSON.stringify(seeded)]);
+  const lines = walk(env2.registry.get('plan')).filter((n) => n.getAttribute?.('data-line'));
+  assert.equal(lines.length, 1);
+  for (const k of ['x1', 'y1', 'x2', 'y2']) assert.ok(Number.isFinite(Number(lines[0].getAttribute(k))));
+  assert.doesNotMatch(JSON.stringify(walk(env2.registry.get('plan')).map((n) => n.textContent)), /NaN/);
+});
+
+test('katalogformularen afviser negativ bredde', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  findByText(panel, '+ Nyt møbel').dispatch('click');
+  const before = storage.get('roomplanner:plan:v1');
+  byId('cat-name').value = 'Dårlig';
+  byId('cat-shape').value = 'rect';
+  byId('cat-w').value = '-1';
+  byId('cat-h').value = '50';
+  findByText(panel, 'Tilføj').dispatch('click');
+  assert.ok(String(registry.get('toast').textContent).length > 0);
+  assert.equal(storage.get('roomplanner:plan:v1'), before);
+});
+
+test('katalogformularen afviser tom bredde', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const byId = (id) => walk(panel).find((n) => n.getAttribute?.('id') === id);
+  findByText(panel, '+ Nyt møbel').dispatch('click');
+  const before = storage.get('roomplanner:plan:v1');
+  byId('cat-name').value = 'Tom';
+  byId('cat-shape').value = 'rect';
+  byId('cat-w').value = '';
+  byId('cat-h').value = '50';
+  findByText(panel, 'Tilføj').dispatch('click');
+  assert.ok(String(registry.get('toast').textContent).length > 0);
+  assert.equal(storage.get('roomplanner:plan:v1'), before);
 });
