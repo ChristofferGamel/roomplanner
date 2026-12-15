@@ -636,3 +636,96 @@ test('katalogformularen afviser tom bredde', async () => {
   assert.ok(String(registry.get('toast').textContent).length > 0);
   assert.equal(storage.get('roomplanner:plan:v1'), before);
 });
+
+/* ------------------------------------------------------------ PNG-eksport */
+
+function installExportStubs(env, { failImage = false } = {}) {
+  const sb = env.sandbox;
+  const log = { downloads: [], canvas: null, markup: null };
+  sb.XMLSerializer = class {
+    serializeToString(n) {
+      return JSON.stringify(walk(n).map((c) => c.tagName + ':' + JSON.stringify(c.attrs) + c.textContent));
+    }
+  };
+  sb.window.getComputedStyle = () => ({ getPropertyValue: (n) => (n === 'paper' ? '#f3f5f1' : n === 'grid' ? '#abcdef' : '#123456') });
+  sb.Image = class {
+    set src(v) {
+      log.markup = decodeURIComponent(v.split(',')[1]);
+      setTimeout(() => (failImage ? this.onerror() : this.onload()), 0);
+    }
+  };
+  const origCreate = sb.document.createElement;
+  sb.document.createElement = (tag) => {
+    const n = origCreate(tag);
+    if (tag === 'canvas') {
+      log.canvas = n;
+      n.getContext = () => ({ drawImage() {} });
+      n.toBlob = (cb) => cb({ size: 1 });
+    }
+    if (tag === 'a') n.click = () => log.downloads.push({ href: n.attrs.href, download: n.download });
+    return n;
+  };
+  sb.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
+  return log;
+}
+
+test('Hent PNG-knappen hentér et PNG uden at røre planen', async () => {
+  const env = await boot();
+  const panel = env.registry.get('panel');
+  const btn = findByText(panel, 'Hent PNG');
+  assert.ok(btn, 'knappen mangler');
+  assert.equal(btn.tagName, 'BUTTON');
+  assert.equal(btn.getAttribute('type'), 'button');
+  const log = installExportStubs(env);
+  btn.dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(log.downloads.length, 1);
+  assert.match(log.downloads[0].download, /\.png$/);
+  assert.ok(Math.max(log.canvas.width, log.canvas.height) >= 1600);
+  assert.ok(!log.markup.includes('var(--'), 'CSS-variabler er ikke omsat');
+  assert.ok(!/--[a-z]/.test(log.markup.replace(/font-family[^,]*/g, '')), 'bar --variabel står tilbage');
+  assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true, 'fortryd-trin tilføjet');
+});
+
+test('Hent PNG viser en dansk fejl og efterlader planen uændret', async () => {
+  const env = await boot();
+  const btn = findByText(env.registry.get('panel'), 'Hent PNG');
+  const log = installExportStubs(env, { failImage: true });
+  btn.dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(log.downloads.length, 0);
+  assert.match(env.registry.get('toast').textContent, /Kunne ikke hente PNG/);
+  assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true);
+});
+
+test('Hent PNG udelader markering, mål, frizone og net', async () => {
+  const env = await bootWithSelection();
+  const panel = env.registry.get('panel');
+  const clr = walk(panel).find((n) => n.textContent?.includes('frizone om valgt'));
+  const input = walk(clr).find((n) => n.tagName === 'INPUT') || clr;
+  input.checked = true;
+  input.dispatch('change');
+  const onScreen = JSON.stringify(walk(env.registry.get('plan')).map((n) => n.attrs));
+  assert.ok(onScreen.includes('data-handle'), 'forudsætning: markering vises på skærmen');
+  assert.ok(onScreen.includes('stroke-dasharray'), 'forudsætning: mållinjer/frizone vises');
+  const log = installExportStubs(env);
+  findByText(env.registry.get('panel'), 'Hent PNG').dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  const m = log.markup;
+  assert.ok(!m.includes('data-handle'), 'drejehåndtag med');
+  assert.ok(!m.includes('stroke-dasharray'), 'stiplede mål/frizone med');
+  assert.ok(!m.includes('#abcdef'), 'net med');
+  const items = JSON.parse(m);
+  const dimText = (s) => items.find((i) => /^text:/i.test(i) && i.endsWith(s));
+  const w = dimText('570 cm');
+  const h = dimText('640 cm');
+  assert.ok(w, 'rummets bredde mangler');
+  assert.ok(h, 'rummets højde mangler');
+  const fs = (i) => Number(/"font-size":"?([\d.]+)/.exec(i)[1]);
+  const labelFs = fs(w);
+  assert.equal(fs(h), labelFs);
+  assert.equal(labelFs, 15, 'skriftstørrelse = 15*u (u = 1 for 640 cm)');
+  const labels = walk(env.registry.get('plan')).filter((n) => /^text$/i.test(n.tagName)).map((n) => n.textContent);
+  assert.ok(labels.length > 0);
+  assert.ok(m.includes(labels[0]), 'møbeltekst mangler');
+});

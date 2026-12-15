@@ -59,7 +59,7 @@ export function renderPlan(svg, store, { light = false } = {}) {
   const vp = viewport(plan);
   const { outline, b, u } = vp;
   const s = plan.settings;
-  const colorOf = (id) => plan.palette.find((p) => p.id === id)?.var || plan.palette[0].var;
+  const colorOf = (id) => `var(${(plan.palette.find((p) => p.id === id) || plan.palette[0]).var})`;
 
   svg.setAttribute('viewBox', vp.viewBox);
   svg.replaceChildren();
@@ -269,4 +269,42 @@ function drawSelection(overlay, svg, store, item, def, vp) {
 
 function round(n) {
   return Math.round(n * 10) / 10;
+}
+
+/* ------------------------------------------------------------ PNG-eksport */
+
+// Bygger en selvstændig SVG (uden markering, mål, frizoner og net) som tekst.
+// `readVar` slår CSS-variabler op, så billedet ikke afhænger af sidens CSS.
+export function exportPlanSvg(store, readVar, minSide = 1600) {
+  const state = store.state;
+  const clean = { state: { ...state, selection: null, view: { ...state.view, grid: false, dims: false, clearance: false } } };
+  const svg = document.createElementNS(NS, 'svg');
+  renderPlan(svg, clean);
+  const vp = viewport(state.plan);
+  const { b, u, margin } = vp;
+  const vbW = b.w + margin * 2;
+  const vbH = b.h + margin * 2;
+  const font = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
+
+  // Rummets mål i marginen
+  const unit = state.plan.unit || '';
+  const label = (x, y, str, rotate) => {
+    const t = el('text', { x, y, 'font-size': 15 * u, 'font-family': font, 'text-anchor': 'middle', 'dominant-baseline': 'middle', fill: 'var(--ink-2)', transform: rotate ? `rotate(${rotate} ${x} ${y})` : null }, svg);
+    t.textContent = str;
+  };
+  const fmt = (n) => `${Math.round(n * 10) / 10} ${unit}`.trim();
+  label(b.x0 + b.w / 2, b.y0 - margin / 2, fmt(b.w));
+  label(b.x0 - margin / 2, b.y0 + b.h / 2, fmt(b.h), -90);
+
+  const scale = Math.max(1, minSide / Math.max(vbW, vbH));
+  const width = Math.round(vbW * scale);
+  const height = Math.round(vbH * scale);
+  svg.setAttribute('xmlns', NS);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  const bg = el('rect', { x: b.x0 - margin, y: b.y0 - margin, width: vbW, height: vbH, fill: 'var(--paper)' });
+  svg.replaceChildren(bg, ...Array.from(svg.children));
+
+  const markup = new XMLSerializer().serializeToString(svg).replace(/var\(--([\w-]+)\)/g, (m, name) => readVar(name) || m);
+  return { markup, width, height };
 }
