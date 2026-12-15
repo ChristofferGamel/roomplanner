@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { normalizePlan, createStore, itemBBox, conflicts, stats, slugify } from '../src/model.js';
+import { normalizePlan, createStore, STORAGE_KEY, itemBBox, conflicts, stats, slugify } from '../src/model.js';
 import { snapPosition } from '../src/snap.js';
 
 const DEFAULT_PLAN = JSON.parse(fs.readFileSync(new URL('../data/default-plan.json', import.meta.url), 'utf8'));
@@ -201,4 +201,51 @@ test('stats regner areal, forbrug og konflikter', () => {
   assert.equal(s.conflicts, 0);
   assert.ok(s.free < s.area);
   assert.ok(Math.abs(s.area - s.used - s.free) < 1e-9);
+});
+
+function memStorage(initial) {
+  const data = new Map(initial ? [[STORAGE_KEY, initial]] : []);
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+}
+
+function savedBody(items, nextId) {
+  const body = { plan: structuredClone(DEFAULT_PLAN), items };
+  if (nextId !== undefined) body.nextId = nextId;
+  return JSON.stringify(body);
+}
+
+test('mislykket restore efterlader tilstanden uændret', () => {
+  const bad = savedBody([
+    { id: 1, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 1, type: 'skab', x: 200, y: 200, rot: 0 },
+  ], 3);
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(bad));
+  const a = store.addItem('skab', 50, 50, 0);
+  store.select(a.id);
+  const before = JSON.stringify(store.state);
+  assert.equal(store.restore(), false);
+  assert.equal(JSON.stringify(store.state), before);
+  assert.equal(store.state.selection, a.id);
+});
+
+test('restore uden nextId giver unikke id ved addItem', () => {
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(savedBody([
+    { id: 4, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 7, type: 'skab', x: 200, y: 200, rot: 0 },
+  ])));
+  assert.equal(store.restore(), true);
+  assert.deepEqual(store.items.map((i) => i.id), [4, 7]);
+  assert.equal(store.addItem('skab', 300, 300, 0).id, 8);
+});
+
+test('restore med forældet nextId giver unikke id ved addItem', () => {
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(savedBody([
+    { id: 2, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 5, type: 'skab', x: 200, y: 200, rot: 0 },
+  ], 2)));
+  assert.equal(store.restore(), true);
+  const ids = store.items.map((i) => i.id);
+  const added = store.addItem('skab', 300, 300, 0);
+  assert.ok(!ids.includes(added.id));
+  assert.equal(added.id, 6);
 });
