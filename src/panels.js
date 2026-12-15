@@ -573,14 +573,42 @@ export function buildPanel(root, store, actions) {
         { value: 'h', label: 'Vandret' },
         { value: 'v', label: 'Lodret' },
       ]);
+      const reset = () => {
+        const cur = store.plan.room.features[i];
+        if (!cur) return;
+        label.value = cur.label;
+        x.value = cur.x;
+        y.value = cur.y;
+        len.value = cur.length;
+        orient.value = cur.orientation;
+      };
       const commit = () => {
-        store.snapshot();
-        const next = store.plan.room.features.map((other, j) =>
-          j === i
-            ? { ...other, label: label.value, x: Number(x.value), y: Number(y.value), length: Number(len.value), orientation: orient.value }
-            : other
-        );
-        store.setFeatures(next);
+        const blank = (v) => String(v).trim() === '';
+        const nx = Number(x.value);
+        const ny = Number(y.value);
+        const nl = Number(len.value);
+        if (blank(x.value) || blank(y.value) || !Number.isFinite(nx) || !Number.isFinite(ny)) {
+          actions.toast('x og y skal være tal');
+          reset();
+          return;
+        }
+        if (blank(len.value) || !Number.isFinite(nl) || nl <= 0) {
+          actions.toast('Længden skal være et tal større end 0');
+          reset();
+          return;
+        }
+        try {
+          store.snapshot();
+          const next = store.plan.room.features.map((other, j) =>
+            j === i ? { ...other, label: label.value, x: nx, y: ny, length: nl, orientation: orient.value } : other
+          );
+          store.setFeatures(next);
+        } catch (err) {
+          actions.toast(err.message || 'Ugyldig markering');
+          store.dropSnapshot();
+          reset();
+          return;
+        }
         store.persist();
         actions.redraw();
       };
