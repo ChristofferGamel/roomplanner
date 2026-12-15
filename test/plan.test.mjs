@@ -302,3 +302,38 @@ test('setRoomShape afviser ugyldig niche og efterlader planen uændret', () => {
   assert.deepEqual(store.plan, plan);
   assert.equal(store.canUndo(), undo);
 });
+
+test('katalogmål skal være større end 0 (normalizePlan)', () => {
+  for (const field of ['w', 'h']) {
+    for (const bad of [0, -1, NaN, Infinity, undefined]) {
+      const broken = structuredClone(DEFAULT_PLAN);
+      broken.catalog[0][field] = bad;
+      if (bad === undefined) delete broken.catalog[0][field];
+      const label = field === 'w' ? 'bredde' : 'dybde';
+      assert.throws(
+        () => normalizePlan(broken),
+        (e) => e.message.includes(label) && e.message.includes(`"${broken.catalog[0].id}"`) && /^Ugyldig plan/.test(e.message),
+      );
+    }
+  }
+  assert.throws(
+    () => normalizePlan({ ...structuredClone(DEFAULT_PLAN), catalog: [{ ...DEFAULT_PLAN.catalog[0], id: 'sofa', w: 0 }, ...DEFAULT_PLAN.catalog.slice(1)] }),
+    /Ugyldig plan: bredde på "sofa" skal være større end 0/,
+  );
+});
+
+test('addCatalogEntry og updateCatalogEntry afviser ugyldige mål og lader planen urørt', () => {
+  const store = freshStore();
+  const snap = JSON.stringify(store.plan);
+  const id = store.plan.catalog[0].id;
+  for (const bad of [0, -1, NaN, Infinity]) {
+    for (const field of ['w', 'h']) {
+      const entry = { name: 'Test', w: 100, h: 60, shape: 'rect', shapeParams: {}, color: store.plan.palette[0].id, back: false };
+      entry[field] = bad;
+      assert.throws(() => store.addCatalogEntry(entry), /Ugyldig plan/);
+      assert.equal(JSON.stringify(store.plan), snap);
+      assert.throws(() => store.updateCatalogEntry(id, { [field]: bad }), /Ugyldig plan/);
+      assert.equal(JSON.stringify(store.plan), snap);
+    }
+  }
+});

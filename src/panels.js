@@ -196,13 +196,21 @@ export function buildPanel(root, store, actions) {
         color: colorIn.value,
         back: backIn.checked,
       };
-      if (!(payload.w > 0) || !(payload.h > 0)) {
+      if (!(Number.isFinite(payload.w) && payload.w > 0) || !(Number.isFinite(payload.h) && payload.h > 0)) {
         actions.toast('Bredde og dybde skal være større end 0');
         return;
       }
+      let id;
       store.snapshot();
+      try {
+        if (isNew) id = store.addCatalogEntry(payload);
+        else store.updateCatalogEntry(editingCatalogId, payload);
+      } catch (err) {
+        store.dropSnapshot();
+        actions.toast(err.message || 'Ugyldige mål');
+        return;
+      }
       if (isNew) {
-        const id = store.addCatalogEntry(payload);
         actions.toast(`${name} tilføjet til listen`);
         editingCatalogId = null;
         store.persist();
@@ -210,7 +218,6 @@ export function buildPanel(root, store, actions) {
         actions.redraw();
         return id;
       }
-      store.updateCatalogEntry(editingCatalogId, payload);
       actions.toast(`${name} opdateret`);
       editingCatalogId = null;
       store.persist();
@@ -637,7 +644,12 @@ export function buildPanel(root, store, actions) {
       try {
         const raw = JSON.parse(await file.text());
         store.snapshot();
-        store.importPlan(raw);
+        try {
+          store.importPlan(raw);
+        } catch (e) {
+          store.dropSnapshot();
+          throw e;
+        }
         store.persist();
         actions.redraw();
         refresh();
