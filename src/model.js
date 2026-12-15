@@ -253,7 +253,13 @@ export function createStore(plan, storage) {
         catalog: state.plan.catalog.map((c) => (c.id === id ? { ...c, ...patch, id } : c)),
       });
     },
+    canRemoveCatalogEntry(id) {
+      return state.plan.catalog.some((c) => c.id === id) && state.plan.catalog.length > 1;
+    },
     removeCatalogEntry(id) {
+      if (state.plan.catalog.length <= 1 && state.plan.catalog.some((c) => c.id === id)) {
+        throw new Error('Mindst ét møbel skal blive i listen');
+      }
       const used = state.items.filter((i) => i.type === id).length;
       state.items = state.items.filter((i) => i.type !== id);
       state.plan = normalizePlan({

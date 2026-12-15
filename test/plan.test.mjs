@@ -82,6 +82,21 @@ test('sletning af et katalogmøbel fjerner det også fra planen', () => {
   assert.ok(!store.plan.presets.some((p) => p.items.some((i) => i.type === 'sofa')));
 });
 
+test('det sidste katalogmøbel kan ikke slettes', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  for (const c of [...store.plan.catalog]) if (c.id !== 'sofa') store.removeCatalogEntry(c.id);
+  assert.equal(store.plan.catalog.length, 1);
+  const plan = structuredClone(store.plan);
+  const items = structuredClone(store.items);
+  const undo = store.canUndo();
+  assert.equal(store.canRemoveCatalogEntry('sofa'), false);
+  assert.throws(() => store.removeCatalogEntry('sofa'), /Mindst/);
+  assert.deepEqual(store.plan, plan);
+  assert.deepEqual(store.items, items);
+  assert.equal(store.canUndo(), undo);
+});
+
 test('rummet kan skiftes ud, og møbler udenfor bliver markeret', () => {
   const store = freshStore();
   store.loadPreset('A');
