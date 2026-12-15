@@ -155,8 +155,17 @@ function makeEnvironment() {
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
-  sandbox.window.addEventListener = () => {};
-  sandbox.window.removeEventListener = () => {};
+  const winListeners = {};
+  sandbox.window.addEventListener = (type, fn) => {
+    (winListeners[type] = winListeners[type] || []).push(fn);
+  };
+  sandbox.window.removeEventListener = (type, fn) => {
+    winListeners[type] = (winListeners[type] || []).filter((f) => f !== fn);
+  };
+  sandbox.dispatchWindow = (type, evt = {}) => {
+    for (const fn of [...(winListeners[type] || [])]) fn({ preventDefault() {}, altKey: false, ...evt });
+  };
+  sandbox.windowListenerCount = () => Object.values(winListeners).reduce((n, l) => n + l.length, 0);
   sandbox.window.print = () => {};
 
   return { sandbox, registry, storage: store, docListeners };
@@ -261,6 +270,60 @@ test('rummet kan ændres uden at appen går ned', async () => {
   const saved = JSON.parse(storage.get('roomplanner:plan:v1'));
   assert.equal(saved.plan.room.shape.width, 400);
   assert.ok(svg.getAttribute('viewBox').includes('400') || countPolygons(svg) > 0);
+});
+
+function paletteSetup(env) {
+  const panel = env.registry.get('panel');
+  const btn = walk(panel).find((n) => n.className === 'pal-item');
+  assert.ok(btn, 'ingen palet-knap');
+  const count = () =>
+    new Set(walk(env.registry.get('plan')).map((n) => n.getAttribute?.('data-id')).filter((v) => v != null)).size;
+  const ids = () =>
+    [...new Set(walk(env.registry.get('plan')).map((n) => n.getAttribute?.('data-id')).filter((v) => v != null))].sort();
+  const undo = () => {
+    findByText(env.registry.get('panel'), 'Fortryd').dispatch('click');
+  };
+  return { btn, count, ids, undo };
+}
+
+test('en afbrudt palet-træk fjerner forhåndsvisningen uden fortryd-spor', async () => {
+  const env = await boot();
+  const { btn, count, ids, undo } = paletteSetup(env);
+  const initial = count();
+  // forudgående fortrydelig handling: en almindelig drop
+  btn.dispatch('pointerdown', { clientX: 10, clientY: 10, pointerId: 1, altKey: false });
+  env.sandbox.dispatchWindow('pointermove', { clientX: 50, clientY: 50, pointerId: 1 });
+  env.sandbox.dispatchWindow('pointerup', { pointerId: 1 });
+  assert.equal(count(), initial + 1);
+  const before = ids();
+  const baseline = env.sandbox.windowListenerCount();
+
+  btn.dispatch('pointerdown', { clientX: 10, clientY: 10, pointerId: 1, altKey: false });
+  assert.equal(env.sandbox.windowListenerCount(), baseline + 3);
+  env.sandbox.dispatchWindow('pointermove', { clientX: 50, clientY: 50, pointerId: 1 });
+  env.sandbox.dispatchWindow('pointercancel', { pointerId: 1 });
+
+  assert.deepEqual(ids(), before);
+  assert.equal(env.sandbox.windowListenerCount(), baseline);
+  // ét fortryd skal kun rulle den forudgående handling tilbage
+  undo();
+  assert.equal(count(), initial);
+});
+
+test('en almindelig palet-drop tilføjer ét møbel med ét fortryd-trin', async () => {
+  const env = await boot();
+  const { btn, count, undo } = paletteSetup(env);
+  const before = count();
+  const baseline = env.sandbox.windowListenerCount();
+
+  btn.dispatch('pointerdown', { clientX: 10, clientY: 10, pointerId: 1, altKey: false });
+  env.sandbox.dispatchWindow('pointermove', { clientX: 50, clientY: 50, pointerId: 1 });
+  env.sandbox.dispatchWindow('pointerup', { pointerId: 1 });
+
+  assert.equal(count(), before + 1);
+  assert.equal(env.sandbox.windowListenerCount(), baseline);
+  undo();
+  assert.equal(count(), before);
 });
 
 test('rotationsskyderen giver ét fortryd-trin pr. bevægelse', async () => {
