@@ -2,7 +2,7 @@
 // Alt i en plan er data — rum, farver, møbelkatalog, forslag og indstillinger.
 
 import { transformPolygon, polygonInside, partsCollide, bbox } from './geometry.js';
-import { shapeOutline, shapeParts, shapeBacks, shapeArea, SHAPES } from './shapes.js';
+import { shapeOutline, shapeParts, shapeBacks, shapeArea, isLine, SHAPES } from './shapes.js';
 import { roomOutline, roomAreaM2 } from './room.js';
 
 export const PLAN_VERSION = 1;
@@ -35,6 +35,12 @@ function reqNum(v, name) {
 function posNum(v, name) {
   const n = num(v, name);
   if (n <= 0) fail(`${name} skal være større end 0`);
+  return n;
+}
+
+function nonNegNum(v, name) {
+  const n = num(v, name);
+  if (n < 0) fail(`${name} må ikke være negativ`);
   return n;
 }
 
@@ -87,7 +93,7 @@ export function normalizePlan(raw) {
     return {
       id: String(c.id),
       name: String(c.name ?? c.id),
-      w: posNum(c.w, `bredde på "${c.id}"`),
+      w: nonNegNum(c.w, `bredde på "${c.id}"`),
       h: posNum(c.h, `dybde på "${c.id}"`),
       shape: String(c.shape),
       shapeParams: { ...(c.shapeParams || {}) },
@@ -398,7 +404,7 @@ function uniquePresetId(presets, base) {
 export function itemDef(plan, item) {
   const cat = plan.catalog.find((c) => c.id === item.type);
   if (!cat) throw new Error(`Ukendt møbeltype "${item.type}"`);
-  return { ...cat, w: effectiveDim(item.w, cat.w), h: effectiveDim(item.h, cat.h) };
+  return { ...cat, w: isLine(cat) ? 0 : effectiveDim(item.w, cat.w), h: effectiveDim(item.h, cat.h) };
 }
 
 /** Mindste mål et overstyret møbel kan have (matcher min på inputfelterne). */
@@ -430,8 +436,10 @@ export function conflicts(plan, items) {
   const bad = new Set();
   const parts = items.map((it) => itemParts(plan, it));
   items.forEach((it, i) => {
+    if (isLine(itemDef(plan, it))) return;
     if (!polygonInside(itemPolygon(plan, it), outline)) bad.add(it.id);
     for (let j = i + 1; j < items.length; j++) {
+      if (isLine(itemDef(plan, items[j]))) continue;
       if (partsCollide(parts[i], parts[j])) {
         bad.add(it.id);
         bad.add(items[j].id);

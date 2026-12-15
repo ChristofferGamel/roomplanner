@@ -12,7 +12,7 @@ import {
   readableAngle,
   transformPolygon,
 } from '../src/geometry.js';
-import { SHAPES, shapeOutline, shapeParts, shapeArea } from '../src/shapes.js';
+import { SHAPES, shapeOutline, shapeParts, shapeArea, isLine } from '../src/shapes.js';
 import { roomOutline, roomAreaM2 } from '../src/room.js';
 
 const RECT = [
@@ -170,4 +170,12 @@ test('roomOutline L-rum: standardplan og alle hjørner er uændrede', () => {
   assert.deepEqual(roomOutline({ ...base, corner: 'NW' }), [[300, 0], [570, 0], [570, 640], [0, 640], [0, 230], [300, 230]]);
   assert.deepEqual(roomOutline({ ...base, corner: 'SE' }), [[0, 0], [570, 0], [570, 410], [270, 410], [270, 640], [0, 640]]);
   assert.deepEqual(roomOutline({ ...base, corner: 'SW' }), [[0, 0], [570, 0], [570, 640], [300, 640], [300, 410], [0, 410]]);
+});
+
+test('bredde 0 giver et streg-møbel uden NaN og uden areal', () => {
+  const def = { shape: 'rect', w: 0, h: 100 };
+  assert.equal(isLine(def), true);
+  assert.equal(shapeArea(def), 0);
+  for (const p of [...shapeOutline(def), ...shapeParts(def).flat()]) assert.ok(p.every(Number.isFinite));
+  assert.equal(isLine({ shape: 'rect', w: 5, h: 100 }), false);
 });

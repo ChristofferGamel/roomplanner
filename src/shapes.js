@@ -107,7 +107,13 @@ export function shapeBacks(def) {
   return s.backs(def.w, def.h, def.shapeParams || {});
 }
 
+/** Et møbel med bredde 0 er en streg langs dybdeaksen. */
+export function isLine(def) {
+  return def.w === 0;
+}
+
 export function shapeArea(def) {
+  if (isLine(def)) return 0;
   // Summen af delarealer minus overlap mellem dem er svær i almindelighed;
   // formerne her er konstrueret så delene kun deler et hjørne, som trækkes fra.
   const parts = shapeParts(def);

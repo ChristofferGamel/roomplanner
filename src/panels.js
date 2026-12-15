@@ -154,7 +154,7 @@ export function buildPanel(root, store, actions) {
     if (!entry) return null;
 
     const nameIn = h('input', { type: 'text', id: 'cat-name', value: entry.name, placeholder: 'fx Reol' });
-    const wIn = numberInput('cat-w', entry.w, { min: 5, step: 5 });
+    const wIn = numberInput('cat-w', entry.w, { min: 0, step: 5 });
     const hIn = numberInput('cat-h', entry.h, { min: 5, step: 5 });
     const shapeIn = selectInput('cat-shape', entry.shape, shapeList().map((s) => ({ value: s.id, label: s.name })));
     const colorIn = selectInput('cat-color', entry.color, store.plan.palette.map((p) => ({ value: p.id, label: p.name })));
@@ -196,8 +196,8 @@ export function buildPanel(root, store, actions) {
         color: colorIn.value,
         back: backIn.checked,
       };
-      if (!(Number.isFinite(payload.w) && payload.w > 0) || !(Number.isFinite(payload.h) && payload.h > 0)) {
-        actions.toast('Bredde og dybde skal være større end 0');
+      if (!(Number.isFinite(payload.w) && payload.w >= 0) || !(Number.isFinite(payload.h) && payload.h > 0)) {
+        actions.toast('Bredde skal være 0 eller mere, og dybde skal være større end 0');
         return;
       }
       let id;
@@ -272,6 +272,7 @@ export function buildPanel(root, store, actions) {
 
     const wIn = numberInput('p-w', def.w, { min: 5, step: 5 });
     const hIn = numberInput('p-h', def.h, { min: 5, step: 5 });
+    if (def.w === 0) wIn.disabled = true; // streg: bredden kan ikke overstyres
     const rot = h('input', { type: 'range', id: 'p-r', min: 0, max: 355, step: 5, value: String(Math.round(item.rot)) });
     const rotVal = h('span', { class: 'unit num', text: `${Math.round(item.rot)}°` });
 
