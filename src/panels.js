@@ -243,6 +243,10 @@ export function buildPanel(root, store, actions) {
               type: 'button',
               text: 'Slet fra listen',
               onclick: () => {
+                if (!store.canRemoveCatalogEntry(editingCatalogId)) {
+                  actions.toast('Mindst ét møbel skal blive i listen');
+                  return;
+                }
                 store.snapshot();
                 const removed = store.removeCatalogEntry(editingCatalogId);
                 editingCatalogId = null;

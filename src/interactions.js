@@ -139,12 +139,14 @@ export function attachInteractions(svg, store, redraw) {
 
   function onKeyDown(e) {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       store.undo();
       redraw();
       return;
     }
+    // Andre genveje med Ctrl/Cmd/Alt tilhører browseren (fx Ctrl+D = bogmærke).
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') {
       store.select(null);
       redraw();

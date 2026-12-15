@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { normalizePlan, createStore, itemBBox, conflicts, stats, slugify } from '../src/model.js';
+import { normalizePlan, createStore, STORAGE_KEY, itemBBox, conflicts, stats, slugify } from '../src/model.js';
 import { snapPosition } from '../src/snap.js';
 
 const DEFAULT_PLAN = JSON.parse(fs.readFileSync(new URL('../data/default-plan.json', import.meta.url), 'utf8'));
@@ -80,6 +80,21 @@ test('sletning af et katalogmøbel fjerner det også fra planen', () => {
   assert.equal(store.items.length, before - 1);
   assert.ok(!store.plan.catalog.some((c) => c.id === 'sofa'));
   assert.ok(!store.plan.presets.some((p) => p.items.some((i) => i.type === 'sofa')));
+});
+
+test('det sidste katalogmøbel kan ikke slettes', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  for (const c of [...store.plan.catalog]) if (c.id !== 'sofa') store.removeCatalogEntry(c.id);
+  assert.equal(store.plan.catalog.length, 1);
+  const plan = structuredClone(store.plan);
+  const items = structuredClone(store.items);
+  const undo = store.canUndo();
+  assert.equal(store.canRemoveCatalogEntry('sofa'), false);
+  assert.throws(() => store.removeCatalogEntry('sofa'), /Mindst/);
+  assert.deepEqual(store.plan, plan);
+  assert.deepEqual(store.items, items);
+  assert.equal(store.canUndo(), undo);
 });
 
 test('rummet kan skiftes ud, og møbler udenfor bliver markeret', () => {
@@ -201,4 +216,78 @@ test('stats regner areal, forbrug og konflikter', () => {
   assert.equal(s.conflicts, 0);
   assert.ok(s.free < s.area);
   assert.ok(Math.abs(s.area - s.used - s.free) < 1e-9);
+});
+
+function memStorage(initial) {
+  const data = new Map(initial ? [[STORAGE_KEY, initial]] : []);
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+}
+
+function savedBody(items, nextId) {
+  const body = { plan: structuredClone(DEFAULT_PLAN), items };
+  if (nextId !== undefined) body.nextId = nextId;
+  return JSON.stringify(body);
+}
+
+test('mislykket restore efterlader tilstanden uændret', () => {
+  const bad = savedBody([
+    { id: 1, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 1, type: 'skab', x: 200, y: 200, rot: 0 },
+  ], 3);
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(bad));
+  const a = store.addItem('skab', 50, 50, 0);
+  store.select(a.id);
+  const before = JSON.stringify(store.state);
+  assert.equal(store.restore(), false);
+  assert.equal(JSON.stringify(store.state), before);
+  assert.equal(store.state.selection, a.id);
+});
+
+test('restore uden nextId giver unikke id ved addItem', () => {
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(savedBody([
+    { id: 4, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 7, type: 'skab', x: 200, y: 200, rot: 0 },
+  ])));
+  assert.equal(store.restore(), true);
+  assert.deepEqual(store.items.map((i) => i.id), [4, 7]);
+  assert.equal(store.addItem('skab', 300, 300, 0).id, 8);
+});
+
+test('restore med forældet nextId giver unikke id ved addItem', () => {
+  const store = createStore(structuredClone(DEFAULT_PLAN), memStorage(savedBody([
+    { id: 2, type: 'skab', x: 100, y: 100, rot: 0 },
+    { id: 5, type: 'skab', x: 200, y: 200, rot: 0 },
+  ], 2)));
+  assert.equal(store.restore(), true);
+  const ids = store.items.map((i) => i.id);
+  const added = store.addItem('skab', 300, 300, 0);
+  assert.ok(!ids.includes(added.id));
+  assert.equal(added.id, 6);
+});
+
+test('ugyldige rumdimensioner afvises og ændrer ikke planen', () => {
+  const store = freshStore();
+  const before = structuredClone(store.plan.room.shape);
+  for (const bad of [
+    { type: 'rect', width: 0, length: 500 },
+    { type: 'rect', width: 400, length: -5 },
+    { type: 'rect', width: NaN, length: 500 },
+    { type: 'lshape', width: 500, length: 600, notchWidth: 100, notchDepth: 100, corner: 'NE', extra: 1, ...{ length: '600' } },
+  ]) {
+    assert.throws(() => store.setRoomShape(bad), /skal være et tal større end 0/);
+    assert.deepEqual(store.plan.room.shape, before);
+  }
+});
+
+test('import af plan med ugyldigt rum afvises og bevarer planen', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const plan = store.plan;
+  const n = store.items.length;
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.room.shape = { type: 'rect', width: 400 };
+  assert.throws(() => normalizePlan(broken), /Længde skal være/);
+  assert.throws(() => store.importPlan(broken), /Længde skal være/);
+  assert.equal(store.plan, plan);
+  assert.equal(store.items.length, n);
 });
