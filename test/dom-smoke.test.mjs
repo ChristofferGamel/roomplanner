@@ -647,7 +647,7 @@ function installExportStubs(env, { failImage = false } = {}) {
       return JSON.stringify(walk(n).map((c) => c.tagName + ':' + JSON.stringify(c.attrs) + c.textContent));
     }
   };
-  sb.window.getComputedStyle = () => ({ getPropertyValue: (n) => (n === 'paper' ? '#f3f5f1' : '#123456') });
+  sb.window.getComputedStyle = () => ({ getPropertyValue: (n) => (n === 'paper' ? '#f3f5f1' : n === 'grid' ? '#abcdef' : '#123456') });
   sb.Image = class {
     set src(v) {
       log.markup = decodeURIComponent(v.split(',')[1]);
@@ -683,6 +683,7 @@ test('Hent PNG-knappen hentér et PNG uden at røre planen', async () => {
   assert.match(log.downloads[0].download, /\.png$/);
   assert.ok(Math.max(log.canvas.width, log.canvas.height) >= 1600);
   assert.ok(!log.markup.includes('var(--'), 'CSS-variabler er ikke omsat');
+  assert.ok(!/--[a-z]/.test(log.markup.replace(/font-family[^,]*/g, '')), 'bar --variabel står tilbage');
   assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true, 'fortryd-trin tilføjet');
 });
 
@@ -695,4 +696,27 @@ test('Hent PNG viser en dansk fejl og efterlader planen uændret', async () => {
   assert.equal(log.downloads.length, 0);
   assert.match(env.registry.get('toast').textContent, /Kunne ikke hente PNG/);
   assert.equal(findByText(env.registry.get('panel'), 'Fortryd').getAttribute('disabled') !== null, true);
+});
+
+test('Hent PNG udelader markering, mål, frizone og net', async () => {
+  const env = await bootWithSelection();
+  const panel = env.registry.get('panel');
+  const clr = walk(panel).find((n) => n.textContent?.includes('frizone om valgt'));
+  const input = walk(clr).find((n) => n.tagName === 'INPUT') || clr;
+  input.checked = true;
+  input.dispatch('change');
+  const onScreen = JSON.stringify(walk(env.registry.get('plan')).map((n) => n.attrs));
+  assert.ok(onScreen.includes('data-handle'), 'forudsætning: markering vises på skærmen');
+  assert.ok(onScreen.includes('stroke-dasharray'), 'forudsætning: mållinjer/frizone vises');
+  const log = installExportStubs(env);
+  findByText(env.registry.get('panel'), 'Hent PNG').dispatch('click');
+  await new Promise((r) => setTimeout(r, 20));
+  const m = log.markup;
+  assert.ok(!m.includes('data-handle'), 'drejehåndtag med');
+  assert.ok(!m.includes('stroke-dasharray'), 'stiplede mål/frizone med');
+  assert.ok(!m.includes('#abcdef'), 'net med');
+  assert.ok(m.includes(' mm') || /\d+(\.\d)? \w+/.test(m), 'rummets mål mangler');
+  const labels = walk(env.registry.get('plan')).filter((n) => /^text$/i.test(n.tagName)).map((n) => n.textContent);
+  assert.ok(labels.length > 0);
+  assert.ok(m.includes(labels[0]), 'møbeltekst mangler');
 });

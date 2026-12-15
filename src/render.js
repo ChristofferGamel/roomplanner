@@ -59,7 +59,7 @@ export function renderPlan(svg, store, { light = false } = {}) {
   const vp = viewport(plan);
   const { outline, b, u } = vp;
   const s = plan.settings;
-  const colorOf = (id) => plan.palette.find((p) => p.id === id)?.var || plan.palette[0].var;
+  const colorOf = (id) => `var(${(plan.palette.find((p) => p.id === id) || plan.palette[0]).var})`;
 
   svg.setAttribute('viewBox', vp.viewBox);
   svg.replaceChildren();
