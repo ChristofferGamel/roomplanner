@@ -326,6 +326,58 @@ test('en almindelig palet-drop tilføjer ét møbel med ét fortryd-trin', async
   assert.equal(count(), before);
 });
 
+test('rotationsskyderen giver ét fortryd-trin pr. bevægelse', async () => {
+  const { registry, storage } = await boot();
+  const svg = registry.get('plan');
+  const panel = registry.get('panel');
+
+  const target = walk(svg).find((n) => n.getAttribute?.('data-id'));
+  const id = target.getAttribute('data-id');
+  const evt = (x, y) => ({
+    clientX: x,
+    clientY: y,
+    pointerId: 1,
+    altKey: false,
+    target: { closest: (sel) => (sel === '[data-handle]' ? null : { getAttribute: () => id }) },
+  });
+  svg.dispatch('pointerdown', evt(135, 165));
+  svg.dispatch('pointerup', evt(135, 165));
+
+  const rotOf = () => JSON.parse(storage.get('roomplanner:plan:v1')).items.find((i) => String(i.id) === id).rot;
+  const slider = () => walk(panel).find((n) => n.getAttribute?.('id') === 'p-r');
+  const undoBtn = () => findByText(panel, 'Fortryd');
+  const isDisabled = () => undoBtn().getAttribute('disabled') !== null;
+  const original = Number(slider().value);
+  const wasDisabled = isDisabled();
+
+  const s = slider();
+  for (const v of ['15', '30', '45']) {
+    s.value = v;
+    s.dispatch('input');
+  }
+  s.dispatch('change');
+  assert.equal(rotOf(), 45);
+
+  undoBtn().dispatch('click');
+  assert.equal(rotOf(), original, 'fortryd gendanner ikke den oprindelige vinkel');
+  assert.equal(isDisabled(), wasDisabled, 'bevægelsen gav mere end ét trin');
+
+  // undo kan fjerne markeringen, så vælg møblet igen
+  if (!slider()) {
+    svg.dispatch('pointerdown', evt(135, 165));
+    svg.dispatch('pointerup', evt(135, 165));
+  }
+  const s2 = slider();
+  const before = isDisabled();
+  for (const v of ['20', String(original)]) {
+    s2.value = v;
+    s2.dispatch('input');
+  }
+  s2.dispatch('change');
+  assert.equal(rotOf(), original);
+  assert.equal(isDisabled(), before, 'uændret bevægelse tilføjede historik');
+});
+
 async function bootWithSelection() {
   const env = await boot();
   const svg = env.registry.get('plan');
@@ -408,4 +460,49 @@ test('tastetryk fra inputfelter ignoreres', async () => {
   }
   key('Delete', {}, 'INPUT');
   assert.equal(count(), n);
+});
+
+test('valgt møbels mål viser overstyring, nulstilles og isolerer andre', async () => {
+  const { registry, storage, id } = await bootWithSelection();
+  const panel = registry.get('panel');
+  const svg = registry.get('plan');
+  const input = (i) => walk(panel).find((n) => n.getAttribute?.('id') === i);
+  const val = (i) => { const n = input(i); return n.value !== '' ? n.value : n.getAttribute('value'); };
+  const items = () => JSON.parse(storage.get('roomplanner:plan:v1')).items;
+  const mine = () => items().find((i) => String(i.id) === id);
+  const polyPoints = () => walk(svg).find((n) => n.getAttribute?.('data-id') === id && walk(n).some((c) => c.tagName === 'POLYGON'));
+  const sig = () => JSON.stringify(walk(polyPoints()).filter((n) => n.tagName === 'POLYGON').map((n) => n.getAttribute('points')));
+
+  const cat0 = Number(val('p-w'));
+  const catH0 = Number(val('p-h'));
+  const sig0 = sig();
+
+  input('p-w').value = String(cat0 + 40);
+  input('p-w').dispatch('change');
+  input('p-h').value = String(catH0 + 20);
+  input('p-h').dispatch('change');
+  assert.equal(val('p-w'), String(cat0 + 40));
+  assert.equal(val('p-h'), String(catH0 + 20));
+  assert.notEqual(sig(), sig0, 'tegningen skal følge overstyringen');
+
+  // ugyldig overstyring falder tilbage til katalog i felt og tegning
+  input('p-w').value = 'abc';
+  input('p-w').dispatch('change');
+  assert.equal(val('p-w'), String(cat0));
+  input('p-h').value = '0';
+  input('p-h').dispatch('change');
+  assert.equal(val('p-h'), String(catH0));
+  assert.equal(sig(), sig0);
+
+  // genindsæt gyldig overstyring, og tjek isolation og nulstilling
+  input('p-w').value = String(cat0 + 40);
+  input('p-w').dispatch('change');
+  const others = items().filter((i) => String(i.id) !== id).map((i) => JSON.stringify(i));
+  findByText(panel, 'Nulstil mål').dispatch('click');
+  assert.equal(val('p-w'), String(cat0));
+  assert.equal(val('p-h'), String(catH0));
+  assert.equal(sig(), sig0);
+  assert.equal('w' in mine(), false);
+  assert.equal('h' in mine(), false);
+  assert.deepEqual(items().filter((i) => String(i.id) !== id).map((i) => JSON.stringify(i)), others);
 });

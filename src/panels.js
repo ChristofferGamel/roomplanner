@@ -288,12 +288,30 @@ export function buildPanel(root, store, actions) {
       actions.redraw();
       refresh();
     });
+    // Én drejning (input... change) er ét fortryd-trin
+    let startRot = null;
     rot.addEventListener('input', () => {
+      if (startRot === null) {
+        startRot = item.rot;
+        store.snapshot();
+      }
       item.rot = Number(rot.value);
       rotVal.textContent = `${rot.value}°`;
       actions.redraw({ light: true });
     });
     rot.addEventListener('change', () => {
+      const next = Number(rot.value);
+      if (startRot === null) {
+        // ændring uden forudgående input (fx tastatur)
+        if (next !== item.rot) {
+          store.snapshot();
+          item.rot = next;
+          rotVal.textContent = `${rot.value}°`;
+        }
+      } else {
+        if (next === startRot) store.dropSnapshot();
+        startRot = null;
+      }
       store.persist();
       actions.redraw();
     });
