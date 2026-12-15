@@ -13,7 +13,7 @@ og gemmes som en fil.
 
 ```bash
 npm run dev     # http://localhost:5173
-npm test        # 59 tests, ingen afhængigheder
+npm test        # 60 tests, ingen afhængigheder
 npm run build   # samler alt til dist/plan.html
 ```
 
