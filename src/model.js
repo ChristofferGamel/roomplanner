@@ -33,6 +33,30 @@ function posNum(v, name) {
   return n;
 }
 
+const SETTING_RULES = {
+  grid: 'pos',
+  gridMajor: 'pos',
+  wallThickness: 'pos',
+  snapTolerance: 'nonneg',
+  rotationStep: 'nonneg',
+  clearance: 'nonneg',
+};
+
+function validateSettings(s) {
+  if (s == null) return {};
+  if (typeof s !== 'object' || Array.isArray(s)) fail('settings skal være et objekt');
+  for (const [key, rule] of Object.entries(SETTING_RULES)) {
+    if (!(key in s)) continue;
+    const v = s[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      fail(`indstillingen ${key} skal være et endeligt tal (fik ${JSON.stringify(v)})`);
+    }
+    if (rule === 'pos' && v <= 0) fail(`indstillingen ${key} skal være større end 0`);
+    if (rule === 'nonneg' && v < 0) fail(`indstillingen ${key} skal være 0 eller større`);
+  }
+  return s;
+}
+
 export function normalizePlan(raw) {
   if (!raw || typeof raw !== 'object') fail('planen er ikke et objekt');
   if (raw.version != null && Number(raw.version) > PLAN_VERSION) {
@@ -99,7 +123,7 @@ export function normalizePlan(raw) {
     palette,
     catalog,
     presets,
-    settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+    settings: { ...DEFAULT_SETTINGS, ...validateSettings(raw.settings) },
   };
 }
 
