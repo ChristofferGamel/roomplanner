@@ -106,7 +106,12 @@ export function buildPanel(root, store, actions) {
   function palette() {
     const list = h('div', { class: 'palette' });
     for (const entry of store.plan.catalog) {
-      const btn = h('button', { class: 'pal-item', type: 'button', 'data-type': entry.id });
+      const btn = h('button', {
+        class: 'pal-item',
+        type: 'button',
+        'data-type': entry.id,
+        'aria-label': `Læg ${entry.name} i rummet`,
+      });
       btn.appendChild(thumbnail(entry, colorVar(entry.color)));
       btn.appendChild(
         h('span', { class: 'pal-text' }, [
@@ -114,29 +119,7 @@ export function buildPanel(root, store, actions) {
           h('span', { class: 'dm', text: `${entry.w} × ${entry.h} ${store.plan.unit}` }),
         ])
       );
-      btn.appendChild(
-        h('span', {
-          class: 'pal-edit',
-          role: 'button',
-          tabindex: '0',
-          title: 'Rediger målene',
-          text: '✎',
-          onclick: (e) => {
-            e.stopPropagation();
-            editingCatalogId = editingCatalogId === entry.id ? null : entry.id;
-            refresh();
-          },
-          onkeydown: (e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            e.stopPropagation();
-            editingCatalogId = entry.id;
-            refresh();
-          },
-        })
-      );
       btn.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.pal-edit')) return;
         actions.beginPaletteDrag(entry.id, e);
         e.preventDefault();
       });
@@ -146,7 +129,18 @@ export function buildPanel(root, store, actions) {
         actions.addAtCenter(entry.id);
         actions.toast(`${entry.name} lagt i rummet`);
       });
-      list.appendChild(btn);
+      const editBtn = h('button', {
+        class: 'pal-edit',
+        type: 'button',
+        'aria-label': `Rediger målene for ${entry.name}`,
+        title: 'Rediger målene',
+        text: '✎',
+        onclick: () => {
+          editingCatalogId = editingCatalogId === entry.id ? null : entry.id;
+          refresh();
+        },
+      });
+      list.appendChild(h('div', { class: 'pal-entry' }, [btn, editBtn]));
     }
     return list;
   }

@@ -238,6 +238,34 @@ test('paletten kan lægge et nyt møbel i rummet med tastaturet', async () => {
   assert.equal(after.at(-1).type, 'laenestol');
 });
 
+test('paletten har to uafhængige knapper pr. møbel', async () => {
+  const { registry, storage } = await boot();
+  const panel = registry.get('panel');
+  const nodes = walk(panel);
+  const insert = nodes.find((n) => n.getAttribute?.('data-type') === 'laenestol');
+  const edit = insert.parent.children.find((n) => n !== insert && n.className === 'pal-edit');
+  assert.ok(edit, 'redigeringsknappen mangler');
+  assert.equal(insert.tagName, 'BUTTON');
+  assert.equal(edit.tagName, 'BUTTON');
+  assert.equal(edit.parent, insert.parent);
+  assert.ok(!walk(insert).includes(edit) && !walk(edit).includes(insert), 'knapperne er indlejret');
+  assert.ok(insert.getAttribute('aria-label') && edit.getAttribute('aria-label'));
+  assert.notEqual(insert.getAttribute('aria-label'), edit.getAttribute('aria-label'));
+
+  const count = () => {
+    const raw = storage.get('roomplanner:plan:v1');
+    return raw ? JSON.parse(raw).items.length : walk(registry.get('plan')).filter((n) => n.getAttribute?.('data-id')).length;
+  };
+  const before = count();
+  edit.dispatch('pointerdown', {});
+  edit.dispatch('click');
+  assert.ok(walk(panel).some((n) => n.getAttribute?.('id') === 'cat-name'), 'katalogformularen vises ikke');
+  assert.equal(count(), before, 'redigering tilføjede et møbel');
+
+  insert.dispatch('keydown', { key: 'Enter' });
+  assert.equal(count(), before + 1);
+});
+
 test('et forslag kan skiftes fra panelet', async () => {
   const { registry, storage } = await boot();
   const panel = registry.get('panel');
