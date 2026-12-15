@@ -253,6 +253,8 @@ test('rummet kan ændres uden at appen går ned', async () => {
   assert.ok(kind && width, 'rumeditoren mangler felter');
 
   width.value = '400';
+  const length = walk(panel).find((n) => n.getAttribute?.('id') === 'room-length');
+  length.value = '500';
   const apply = findByText(panel, 'Anvend');
   apply.dispatch('click');
 

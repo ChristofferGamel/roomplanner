@@ -249,3 +249,30 @@ test('restore med forældet nextId giver unikke id ved addItem', () => {
   assert.ok(!ids.includes(added.id));
   assert.equal(added.id, 6);
 });
+
+test('ugyldige rumdimensioner afvises og ændrer ikke planen', () => {
+  const store = freshStore();
+  const before = structuredClone(store.plan.room.shape);
+  for (const bad of [
+    { type: 'rect', width: 0, length: 500 },
+    { type: 'rect', width: 400, length: -5 },
+    { type: 'rect', width: NaN, length: 500 },
+    { type: 'lshape', width: 500, length: 600, notchWidth: 100, notchDepth: 100, corner: 'NE', extra: 1, ...{ length: '600' } },
+  ]) {
+    assert.throws(() => store.setRoomShape(bad), /skal være et tal større end 0/);
+    assert.deepEqual(store.plan.room.shape, before);
+  }
+});
+
+test('import af plan med ugyldigt rum afvises og bevarer planen', () => {
+  const store = freshStore();
+  store.loadPreset('A');
+  const plan = store.plan;
+  const n = store.items.length;
+  const broken = structuredClone(DEFAULT_PLAN);
+  broken.room.shape = { type: 'rect', width: 400 };
+  assert.throws(() => normalizePlan(broken), /Længde skal være/);
+  assert.throws(() => store.importPlan(broken), /Længde skal være/);
+  assert.equal(store.plan, plan);
+  assert.equal(store.items.length, n);
+});
