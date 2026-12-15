@@ -137,3 +137,21 @@ test('en ugyldig rumform giver en forklarende fejl', () => {
   assert.throws(() => roomOutline({ type: 'custom', points: [[0, 0], [10, 10]] }), /mindst 3 hjørnepunkter/);
   assert.throws(() => roomOutline({ type: 'custom', points: [[0, 0], [10, 'x'], [5, 5]] }), /ikke er et tal/);
 });
+
+test('roomOutline afviser ugyldige rect/lshape-mål med dansk besked', () => {
+  for (const type of ['rect', 'lshape', 'ukendt']) {
+    for (const bad of [undefined, null, NaN, Infinity, '400', 0, -1]) {
+      assert.throws(() => roomOutline({ type, width: bad, length: 500, notchWidth: 100, notchDepth: 100 }), /Bredde skal være et tal større end 0/);
+      assert.throws(() => roomOutline({ type, width: 400, length: bad, notchWidth: 100, notchDepth: 100 }), /Længde skal være et tal større end 0/);
+    }
+  }
+});
+
+test('roomOutline bevarer gyldige former', () => {
+  assert.deepEqual(roomOutline({ type: 'rect', width: 4, length: 5 }), [[0, 0], [4, 0], [4, 5], [0, 5]]);
+  assert.deepEqual(
+    roomOutline({ type: 'lshape', width: 500, length: 600, notchWidth: 900, notchDepth: 100, corner: 'NE' }),
+    [[0, 0], [1, 0], [1, 100], [500, 100], [500, 600], [0, 600]],
+  );
+  assert.equal(roomOutline({ type: 'custom', points: [[-10, -10], [0, 5], [10, -10]] }).length, 3);
+});
