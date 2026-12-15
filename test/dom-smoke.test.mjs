@@ -346,3 +346,48 @@ test('tastetryk fra inputfelter ignoreres', async () => {
   key('Delete', {}, 'INPUT');
   assert.equal(count(), n);
 });
+
+test('valgt møbels mål viser overstyring, nulstilles og isolerer andre', async () => {
+  const { registry, storage, id } = await bootWithSelection();
+  const panel = registry.get('panel');
+  const svg = registry.get('plan');
+  const input = (i) => walk(panel).find((n) => n.getAttribute?.('id') === i);
+  const val = (i) => { const n = input(i); return n.value !== '' ? n.value : n.getAttribute('value'); };
+  const items = () => JSON.parse(storage.get('roomplanner:plan:v1')).items;
+  const mine = () => items().find((i) => String(i.id) === id);
+  const polyPoints = () => walk(svg).find((n) => n.getAttribute?.('data-id') === id && walk(n).some((c) => c.tagName === 'POLYGON'));
+  const sig = () => JSON.stringify(walk(polyPoints()).filter((n) => n.tagName === 'POLYGON').map((n) => n.getAttribute('points')));
+
+  const cat0 = Number(val('p-w'));
+  const catH0 = Number(val('p-h'));
+  const sig0 = sig();
+
+  input('p-w').value = String(cat0 + 40);
+  input('p-w').dispatch('change');
+  input('p-h').value = String(catH0 + 20);
+  input('p-h').dispatch('change');
+  assert.equal(val('p-w'), String(cat0 + 40));
+  assert.equal(val('p-h'), String(catH0 + 20));
+  assert.notEqual(sig(), sig0, 'tegningen skal følge overstyringen');
+
+  // ugyldig overstyring falder tilbage til katalog i felt og tegning
+  input('p-w').value = 'abc';
+  input('p-w').dispatch('change');
+  assert.equal(val('p-w'), String(cat0));
+  input('p-h').value = '0';
+  input('p-h').dispatch('change');
+  assert.equal(val('p-h'), String(catH0));
+  assert.equal(sig(), sig0);
+
+  // genindsæt gyldig overstyring, og tjek isolation og nulstilling
+  input('p-w').value = String(cat0 + 40);
+  input('p-w').dispatch('change');
+  const others = items().filter((i) => String(i.id) !== id).map((i) => JSON.stringify(i));
+  findByText(panel, 'Nulstil mål').dispatch('click');
+  assert.equal(val('p-w'), String(cat0));
+  assert.equal(val('p-h'), String(catH0));
+  assert.equal(sig(), sig0);
+  assert.equal('w' in mine(), false);
+  assert.equal('h' in mine(), false);
+  assert.deepEqual(items().filter((i) => String(i.id) !== id).map((i) => JSON.stringify(i)), others);
+});

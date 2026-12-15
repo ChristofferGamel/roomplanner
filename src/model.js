@@ -363,7 +363,14 @@ function uniquePresetId(presets, base) {
 export function itemDef(plan, item) {
   const cat = plan.catalog.find((c) => c.id === item.type);
   if (!cat) throw new Error(`Ukendt møbeltype "${item.type}"`);
-  return { ...cat, w: item.w ?? cat.w, h: item.h ?? cat.h };
+  return { ...cat, w: effectiveDim(item.w, cat.w), h: effectiveDim(item.h, cat.h) };
+}
+
+/** Mindste mål et overstyret møbel kan have (matcher min på inputfelterne). */
+export const MIN_ITEM_DIM = 5;
+
+function effectiveDim(override, fallback) {
+  return typeof override === 'number' && Number.isFinite(override) && override >= MIN_ITEM_DIM ? override : fallback;
 }
 
 export function itemPolygon(plan, item) {
