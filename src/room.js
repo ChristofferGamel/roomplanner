@@ -73,7 +73,11 @@ export const ROOM_KINDS = {
 export function roomOutline(shape) {
   const kind = ROOM_KINDS[shape?.type] || ROOM_KINDS.rect;
   if (kind.id === 'rect' || kind.id === 'lshape') {
-    for (const f of [{ key: 'width', label: 'Bredde' }, { key: 'length', label: 'Længde' }]) {
+    const fields = [{ key: 'width', label: 'Bredde' }, { key: 'length', label: 'Længde' }];
+    if (kind.id === 'lshape') {
+      fields.push({ key: 'notchWidth', label: 'Niche bredde' }, { key: 'notchDepth', label: 'Niche dybde' });
+    }
+    for (const f of fields) {
       const v = shape?.[f.key];
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
         throw new Error(`${f.label} skal være et tal større end 0`);
